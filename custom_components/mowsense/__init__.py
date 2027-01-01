@@ -28,12 +28,19 @@ from .const import (
 )
 from .coordinator import MowSenseCoordinator
 from .devices import async_sync_devices
+from .http import SnapshotView
 from .models import MowSenseConfig, ValidationError
 from .services import async_setup_services
 from .store import ConfigStore, HistoryStore, StateStore
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
+PLATFORMS = [
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.IMAGE,
+    Platform.SENSOR,
+    Platform.SWITCH,
+]
 
 
 @dataclass(slots=True, kw_only=True)
@@ -64,8 +71,9 @@ def _initial_config(data: Mapping[str, Any]) -> MowSenseConfig:
 
 
 async def async_setup(hass: HomeAssistant, _config: ConfigType) -> bool:
-    """Register the services, which stay when the entry is not loaded."""
+    """Register the services and URLs, which stay when the entry is not loaded."""
     async_setup_services(hass)
+    hass.http.register_view(SnapshotView())
     return True
 
 

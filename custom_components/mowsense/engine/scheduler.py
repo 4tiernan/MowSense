@@ -93,6 +93,14 @@ def planned_start(zone: Zone, now: datetime, tz: tzinfo) -> datetime | None:
     return None
 
 
+def latest_start(zone: Zone, at: datetime, tz: tzinfo) -> datetime | None:
+    """Return the latest start on the local day of a moment, if there is a window."""
+    day = at.astimezone(tz).date()
+    if (window := zone.windows[day.weekday()]) is None:
+        return None
+    return to_utc(day, window.latest_start, tz)
+
+
 def is_in_window(zone: Zone, at: datetime, tz: tzinfo) -> bool:
     """Return whether the zone may start at a moment."""
     day = at.astimezone(tz).date()

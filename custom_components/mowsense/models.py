@@ -909,6 +909,7 @@ class ZoneState(Record):
     partial_mow_on: date | None = None
     passage_failed_on: date | None = None
     obstacle_check: ObstacleState | None = None  # None before the first check
+    last_image_at: datetime | None = None  # when the last_check image was made
     # Partial runs in a row that MowSense did not interrupt.
     partial_runs: int = _number(0, math.inf, 0)
 
@@ -964,6 +965,8 @@ class MowSenseState(Record):
     unassigned_runs: list[UnassignedRun] = field(default_factory=list)
     stopped_by_person_on: date | None = None
     alerts: list[Alert] = field(default_factory=list)
+    # The day on which people were last told that a sensor blocks mowing.
+    sensor_alerts: dict[str, date] = field(default_factory=dict)
     weather_at: datetime | None = None  # when wetness was last calculated
     weather_hours: list[WeatherHour] = field(default_factory=list)  # oldest first
     recent_lows: list[TemperatureReading] = field(default_factory=list)
@@ -1019,6 +1022,7 @@ class SnapshotMeta(Record):
     provider: str | None = None
     model: str | None = None
     latency_ms: float | None = _number(0, math.inf, None)
+    deleting: bool = False  # set first, so an interrupted deletion can be finished
 
 
 @dataclass(slots=True, kw_only=True)
@@ -1032,6 +1036,7 @@ class ReferenceMeta(Record):
     width: int = _number(1, 100_000)
     height: int = _number(1, 100_000)
     pinned: bool = False
+    deleting: bool = False
 
 
 @dataclass(slots=True, kw_only=True)

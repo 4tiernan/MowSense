@@ -300,19 +300,15 @@ def _bypasses(source: str) -> list[str]:
     return found
 
 
-def _is_weather_call(source: str) -> bool:
-    """Return whether the only service called is weather.get_forecasts."""
-    calls = [
-        node
+def _called(source: str) -> list[list[str]]:
+    """Return the domain and name, as written, of every service called."""
+    return [
+        [ast.unparse(arg) for arg in node.args[:2]]
         for node in ast.walk(ast.parse(source))
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
         and node.func.attr == "async_call"
     ]
-    return len(calls) == 1 and [ast.unparse(arg) for arg in calls[0].args[:2]] in (
-        ["WEATHER_DOMAIN", "SERVICE_GET_FORECASTS"],
-        ["'weather'", "'get_forecasts'"],
-    )
 
 
 def _imported_from(source: str, module: str) -> list[str]:
@@ -332,7 +328,13 @@ def test_only_the_actuator_calls_services() -> None:
     assert _bypasses(sources.pop(ACTUATOR))  # so the search does find such calls
     weather = sources.pop("weather/ha_entities.py")
     assert _bypasses(weather) == ["async_call"]
-    assert _is_weather_call(weather)
+    assert _called(weather) in (
+        [["WEATHER_DOMAIN", "SERVICE_GET_FORECASTS"]],
+        [["'weather'", "'get_forecasts'"]],
+    )
+    notify = sources.pop("notify.py")
+    assert _bypasses(notify) == ["async_call"]
+    assert _called(notify) == [["'notify'", "service"]]
     # Registering a service for admins calls nothing; any other import is a bypass.
     registering = sources.pop("services.py")
     assert _bypasses(registering) == ["homeassistant.helpers.service"]

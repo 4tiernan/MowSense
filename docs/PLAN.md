@@ -32,6 +32,7 @@ Probed on 2027-01-01:
 | `npm` in WSL | Resolves to the Windows copy under `/mnt/c`. Do not use it |
 | HA test harness | `pytest-homeassistant-custom-component` 0.13.375, the newest, pins `homeassistant==2026.10.4` with Pillow 12.3.0. The newest HA is 2026.12.4, with Pillow 13.0.0; it is not tested |
 | Dependency resolution | `uv.lock` installs and runs on Python 3.14.11. The test package leaves some of HA's own requirements unpinned, and newer ones break its fixtures, so `pyproject.toml` constrains them to the versions in HA's `package_constraints.txt`. Update those constraints together with the test package |
+| Camera integration | Importing it needs `PyTurboJPEG`, which the test package does not install, so the `test` group does. The native library is missing in WSL; HA logs that once, and nothing here uses it |
 
 The setup needs no `sudo` and writes nothing outside the repo:
 
@@ -70,7 +71,17 @@ A command without a limit, or one that hides its output, looks the same as a han
     tail -20 .tools/logs/test.log
     ```
 
-- Agent shells move a command to the background after 180 s, and the whole suite takes about 4 minutes. Run new test files one at a time first. Then run the suite in two parts of about 2 minutes: once with `--ignore=tests/test_session.py --ignore=tests/test_invariants.py`, and once with only those two files.
+- Agent shells move a command to the background after 180 s, and the whole suite takes about 5 minutes. Run new test files one at a time first. Then run the suite in three parts of at most about 2 minutes, in place of the last arguments above:
+
+    ```bash
+    A="tests/test_session.py tests/test_invariants.py"
+    B="tests/test_vision_images.py tests/test_vision_checker.py tests/test_alerts.py \
+      tests/test_notify.py tests/test_http.py tests/test_entities.py tests/test_start.py"
+    # Part 1: $A    Part 2: $B    Part 3: everything else, including any new file:
+    printf -- '--ignore=%s ' $A $B
+    ```
+
+- `freezer` also stops the clock of the event loop. In a test that uses it, `asyncio.sleep` and timeouts end only when `Yard.nap` or `freezer.tick` moves the time.
 - If a limit is reached, find out why before running the command again. Do not poll with `sleep`.
 
 `scripts/check.sh lint --fix` applies automatic fixes. hassfest and HACS validation run only in GitHub Actions, since docker is not available locally.
@@ -89,13 +100,16 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 | `engine/gates.py` | Step 2 | `evaluate(facts, start_type) -> GateResult` with ordered `Blocker` items (§8 names, from `BlockerReason` in `const.py`), `first`, `ready`, `ready_except_vision`, `has(reason)`, `warnings` and `dry_run`. `GateFacts` holds the set of failing `BlockerReason`s and `dry_run`; the coordinator collects it. `StartType` (from `models.py`): `SCHEDULED`, `FORCE_BYPASS_WEATHER`, `FORCE_BYPASS_ALL`, `JUST_MOW` |
 | `weather/` | Step 2 | `WeatherProvider` protocol: `async_get_snapshot()` (current values, hourly forecast, timestamp) and `async_get_history(start, end)`, which returns `WeatherHour` records. All values are metric and in UTC |
 | `coordinator.py` | Step 2, extended in 3 | `MowSenseCoordinator`: evaluation, debounce and a per-zone `ZoneSnapshot` (in `snapshots`) for entities and the panel; `async_add_listener` reports each evaluation. `next_in_line` and `vision_check_due` tell step 3 what to check or start. `_vision_passed_at` holds passed vision checks. It applies vision results and the failure policy, starts scheduled mows, and holds the command facade below |
-| Command facade | Step 3 | Coordinator methods used by entities, services, notification taps and the panel alike: `async_request_start(zone_id, start_type, origin) -> StartResult` (`accepted`, `blockers`, `warnings`), `async_skip_today`, `async_reset_growth`, `async_record_full_mow`, `async_log_product`, `async_clear_product`, `async_resume_session`, `async_assign_manual_mow`, `async_set_switch(SwitchName, on, zone_id)`, `async_test_passage(passage_id, open_it=...)`. Step 4 added `async_mark_clean_reference` and `async_test_vision`, which raise `not_available_yet` until step 5. Unknown targets raise `ServiceValidationError` with a translated message |
+| Command facade | Step 3 | Coordinator methods used by entities, services, notification taps and the panel alike: `async_request_start(zone_id, start_type, origin) -> StartResult` (`accepted`, `blockers`, `warnings`), `async_skip_today`, `async_reset_growth`, `async_record_full_mow`, `async_log_product`, `async_clear_product`, `async_resume_session`, `async_assign_manual_mow`, `async_set_switch(SwitchName, on, zone_id)`, `async_test_passage(passage_id, open_it=...)`. `async_mark_clean_reference` and `async_test_vision(zone_id, on_state=None) -> CheckRun` raise a translated `HomeAssistantError`; `on_state` hears `queued` and `running`, and `CheckRun.stitched` is the image. `async_accept_clean` is for `AlertDesk`. `async_resume_session(prompt=None)` takes the ID of the question that is answered. Unknown targets raise `ServiceValidationError` with a translated message |
 | `control/session.py` | Step 3 | `SessionManager`, in `coordinator.sessions`. The session is `state.data.session`; its record holds everything a restart needs. Only the facade and the coordinator call it |
 | `control/actuator.py` | Step 3 | `async_execute(command, *, session_id=None, allow_during_dry_run_drain=False, guard=None) -> ActuationResult` (`SENT`, `SIMULATED`, `REFUSED`, `FAILED`). `command` has a kind (`START`, `DOCK`, `PAUSE`, `RESUME`, `GO_TO`, `OPEN_PASSAGE`, `CLOSE_PASSAGE`) and a target. `guard` is asked last, right before the call. `SENT` means that the call was made, not that it worked. Nothing else calls a mower, cover or custom action |
-| `VisionGate` in `vision/__init__.py` | Step 3 defines, step 5 implements | `async_check(zone_id, start_type) -> VisionOutcome`. The outcome is `CLEAR`, `OBSTACLE` or `FAILED`, and the coordinator applies the day flags and the failure policy. Until step 5, `UnavailableVisionGate` reports a failure. Step 5 adds waiting for light |
-| `VisionProvider` in `vision/__init__.py` | Step 5 | Exactly as in §12. Only `vision/checker.py` calls it |
-| `EventSink` in `notify.py` | Step 3 defines, step 5 implements | `async_emit(MowSenseEvent)` with type, code, zone, urgency, `simulated` and data. Types match the routes in `NotificationSettings`, plus `RESUME_PROMPT` for the Resume button, which step 5 must route. Step 3 supplies an implementation that only writes the decision log |
-| `http.py` | Step 5, extended in 6 | Step 5: snapshot view and signed URLs. Step 6: static bundle and panel registration |
+| `VisionGate` in `vision/__init__.py` | Step 3 defines, step 5 implements | `async_check(zone_id, start_type) -> VisionOutcome`, which always returns. The status is `CLEAR`, `OBSTACLE`, `FAILED` or `LOW_LIGHT`, and the coordinator applies the day flags, the failure policy and waiting for light |
+| `VisionProvider` in `vision/__init__.py` | Step 5 | Exactly as in §12. Raises `VisionError` with a stable `code` if there is no valid answer. Only `vision/checker.py` calls it. `vision/ollama.py` also has `async_list_models(hass, url)` for the panel |
+| `VisionChecker` in `vision/checker.py` (added) | Step 5 | `coordinator.checker`. Implements `VisionGate`, tests and clean captures, and holds the image stores `snapshots`, `references` and `dataset`. Their shared base is `vision/images.py` (added): `records(zone_id)`, `get(id)`, `async_read(record)`, `async_delete(ids)`. `references.async_pin` pins, `dataset.async_add` takes feedback, and `has_same_aspect` in `references.py` finds mismatched references |
+| `AlertDesk` in `alerts.py` (added) | Step 5 | `coordinator.alerts`. `async_use(alert_id, AlertAction, origin) -> AlertReply` is what each alert button does, on a phone and in the panel. It also handles taps on the Resume and zone buttons |
+| `delays.py` (added) | Step 5 | `DelayWatcher`: delayed and skipped mows, and the sensor alert |
+| `EventSink` in `notify.py` | Step 3 defines, step 5 implements | `async_emit(MowSenseEvent)` with type, code, zone, urgency, `simulated` and data. Types match the routes in `NotificationSettings`, plus `RESUME_PROMPT` for the Resume button. `Notifier` logs each event and sends it in the background, so a mow never waits for a phone |
+| `http.py` | Step 5, extended in 6 | Step 5: `/api/mowsense/snapshot/<id>` and `async_sign_snapshot`. Step 6: static bundle and panel registration |
 | `websocket_api.py` | Step 6 | The whole panel API (listed in step 6). It calls the facade and `ConfigStore` and holds no business logic |
 
 ## Step 1: Scaffold, CI, storage and models
@@ -228,29 +242,30 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 
 ### Deliverables
 
-- [ ] `vision/__init__.py`: `VisionProvider`, `VisionRequest`, `VisionResult` and `ProviderHealth`.
-- [ ] `vision/ollama.py`: model listing, `/api/chat` with a JSON schema, prompt, timeout, retry and health.
-- [ ] `vision/preprocess.py`: the §12 image pipeline and low-light measurement. Synchronous Pillow code, always run in an executor.
-- [ ] `vision/references.py`: raw reference storage, matching inside the polygon, replacement and pinning.
-- [ ] `vision/dataset.py`: three-part items, size cap, retention and startup cleanup.
-- [ ] `vision/checker.py` (added): implements `VisionGate`; shared lock, priority and test queue, result rules, failure policy and low-light waiting.
-- [ ] `notify.py`: implements `EventSink`; per-event routing, mobile and persistent notifications, "Simulated" labels, and the 30-minute sensor alert.
-- [ ] Alert buttons: single-use IDs, 2-hour limit, Mow Anyway, Skip Today, Mark as Clean; also the resume and "which zone?" prompts.
-- [ ] `http.py`: snapshot view for signed-in users or signed URLs.
-- [ ] `image.py`, real obstacle state, and working `mark_clean_reference` and `test_vision` in place of the step 4 errors.
+- [x] `vision/__init__.py`: `VisionProvider`, `VisionRequest`, `VisionResult` and `ProviderHealth`.
+- [x] `vision/ollama.py`: model listing, `/api/chat` with a JSON schema, prompt, timeout, retry and health.
+- [x] `vision/preprocess.py`: the §12 image pipeline and low-light measurement. Synchronous Pillow code, always run in an executor.
+- [x] `vision/references.py`: raw reference storage, matching inside the polygon, replacement and pinning.
+- [x] `vision/dataset.py`: three-part items, size cap, retention and startup cleanup.
+- [x] `vision/checker.py` (added): implements `VisionGate`; shared lock, priority and test queue, result rules, failure policy and low-light waiting.
+- [x] `notify.py`: implements `EventSink`; per-event routing, mobile and persistent notifications, "Simulated" labels, and the 30-minute sensor alert.
+- [x] Alert buttons: single-use IDs, 2-hour limit, Mow Anyway, Skip Today, Mark as Clean; also the resume and "which zone?" prompts.
+- [x] `http.py`: snapshot view for signed-in users or signed URLs.
+- [x] `vision/images.py`, `alerts.py` and `delays.py` (added): image files with their records, the alert buttons, and delayed or skipped mows.
+- [x] `image.py`, real obstacle state, and working `mark_clean_reference` and `test_vision` in place of the step 4 errors.
 
 ### Checks
 
-- [ ] **R4 / K3** Camera and Ollama failures follow the zone's policy, and the default is fail closed.
-- [ ] **R7 / K5** Polygons stay correct when the camera resolution changes.
-- [ ] **R15** Reference matching gives the same result when only pixels outside the polygon change.
-- [ ] **R20** Expired and repeated notification taps.
-- [ ] Every row of the §12 result table; low light for scheduled and forced checks.
-- [ ] Lock: scheduled checks go ahead of waiting tests, waiting is not a timeout, and a second waiting test returns `busy`.
-- [ ] Mark as Clean still obeys `auto_mow`, weather and blockouts; Test Vision Now changes no obstacle state.
-- [ ] Deleting an item removes all three parts, `last_check` survives, and startup cleanup leaves files from an earlier install alone.
-- [ ] Logs contain no tokens, full URLs or coordinates, and the prompt contains no polygon coordinates.
-- [ ] Common checks pass.
+- [x] **R4 / K3** Camera and Ollama failures follow the zone's policy, and the default is fail closed.
+- [x] **R7 / K5** Polygons stay correct when the camera resolution changes.
+- [x] **R15** Reference matching gives the same result when only pixels outside the polygon change.
+- [x] **R20** Expired and repeated notification taps.
+- [x] Every row of the §12 result table; low light for scheduled and forced checks.
+- [x] Lock: scheduled checks go ahead of waiting tests, waiting is not a timeout, and a second waiting test returns `busy`.
+- [x] Mark as Clean still obeys `auto_mow`, weather and blockouts; Test Vision Now changes no obstacle state.
+- [x] Deleting an item removes all three parts, `last_check` survives, and startup cleanup leaves files from an earlier install alone.
+- [x] Logs contain no tokens, full URLs or coordinates, and the prompt contains no polygon coordinates.
+- [x] Common checks pass.
 - [ ] **(manual)** Verify while building: signed snapshot URLs display in the iOS and Android companion apps.
 - [ ] **(manual)** Verify while building: which Ollama vision models reliably follow the JSON schema.
 
@@ -355,7 +370,7 @@ Small gaps in the spec, settled here so that each step makes the same choice:
 - **Passage test** is refused during any session.
 - **Leaving during a drain.** A mower that starts mowing while a session is draining is sent home again, even if a person started it.
 - **Restart before the start action.** The start is given up and its passages are closed. Only a mow that waits for occupancy to clear may start the mower again after a restart.
-- **Obstacle check without an answer.** Step 3 sets no time limit on `VisionGate`, so a forced start waits for it in `CHECKING`. Step 5 must make sure that it always returns.
+- **Obstacle check without an answer.** Each check has 170 s from the moment it gets the lock: 10 s for the camera, 60 s for each of two attempts, and the rest for the images. The coordinator also ends any check after 15 min, which is longer than a check can wait for its turn. Both count as a failed check.
 - **Real mow during a dry run.** It ends a simulated session and changes the real values.
 - **Custom actions** may take longer than 10 s and then continue in the background. Start, resume and go-to actions that are still running are stopped when a drain begins, `dry_run` turns on or a start fails.
 - **Devices.** MowSense is one device and each zone another, named after the zone. Renaming a zone renames its device but keeps its entity IDs; deleting it removes its entities.
@@ -365,3 +380,17 @@ Small gaps in the spec, settled here so that each step makes the same choice:
 - **Status** is `ready` when nothing blocks. Its attribute `obstacle_check_enabled` tells whether the zone has a camera and a polygon (§12).
 - **Growth sensor** shows the real growth, also during a dry run. After a simulated mow, the attribute `simulated_growth_mm` has the value that the schedule uses.
 - **Any obstacle** counts a zone as camera-enabled once it has a camera, even without a polygon, so it then stays `unknown`.
+- **Waiting for light** ends 1 min before the latest start, so that a `fail_open` zone can still start in time. A frame that was too dark is tried again after about 10 min. A dark frame is never sent to the model.
+- **A failed check** without an evaluated image (camera, light, or no server and model set up) keeps the earlier `last_check` image.
+- **Saving problems.** If the evaluated image cannot be saved, the verdict still counts.
+- **Alert buttons** appear only if the zone is blocked, so not when a `fail_open` zone mows anyway. A failed check gets them too, with Mark as Clean only if there is an image.
+- **Old alerts.** A newer check of the zone ends what an older alert can start, just like the 2 hours. An alert from a dry run never starts a real mow. Skip Today works only on the day of the alert.
+- **Single use.** If a mow is rejected or the image cannot be saved, nothing happened, so the alert can be used again. Every other use is final. Each first use gets a reply, which replaces the alert; repeated taps are only logged.
+- **Mark as Clean** tries to start at once, and the passed check is then valid for 30 min from the tap. Only after the latest start of the alert's day does the window not matter. If all 4 references are pinned, the frame goes only to the dataset.
+- **Mark clean reference** also needs a polygon, because the dataset item includes a stitched image. With 4 pinned references it is refused.
+- **Resume prompts** use the route for mower and passage problems, because §13 gives them none. An old button does not answer a newer question.
+- **Delayed** is sent once a day per zone, when only weather, blockouts, occupancy, the mower, its battery or light hold up a due zone inside its window. **Skipped** follows if it still has not started after the latest start. A start given up because of the obstacle check is not reported twice.
+- **Sensor alert.** A zone is otherwise due if nothing else blocks it. Rain, dew and frost do not count as something else while the weather is stale, because they come from the same old data.
+- **Notification texts** are in English, in `notify.py`. Signed image links last 24 h. Android shows only the first 3 zone buttons of "Which zone?", and iOS 10.
+- **Test service.** `test_vision` can return its result as response data. A test keeps no image.
+- **Deletions.** Snapshots and references are marked before deletion in the same way as dataset items. Images are tidied at startup and hourly. References and images of a deleted zone stay until they expire or MowSense is removed.

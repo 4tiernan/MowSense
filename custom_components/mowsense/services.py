@@ -5,7 +5,13 @@ from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 from homeassistant.const import ATTR_DEVICE_ID
-from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.core import (
+    HomeAssistant,
+    ServiceCall,
+    ServiceResponse,
+    SupportsResponse,
+    callback,
+)
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
@@ -26,7 +32,9 @@ BYPASS = {
     "all": StartType.FORCE_BYPASS_ALL,
 }
 
-type Handler = Callable[[MowSenseCoordinator, str, ServiceCall], Awaitable[None]]
+type Handler = Callable[
+    [MowSenseCoordinator, str, ServiceCall], Awaitable[ServiceResponse]
+]
 
 
 async def async_start_mow(
@@ -69,6 +77,12 @@ async def _just_mow(
     )
 
 
+async def _test_vision(
+    coordinator: MowSenseCoordinator, zone_id: str, _call: ServiceCall
+) -> ServiceResponse:
+    return (await coordinator.async_test_vision(zone_id)).details()
+
+
 # Name -> what it does and its fields besides the zone.
 SERVICES: dict[str, tuple[Handler, dict[Any, Any]]] = {
     "force_mow": (
@@ -91,7 +105,7 @@ SERVICES: dict[str, tuple[Handler, dict[Any, Any]]] = {
         lambda c, zone_id, _: c.async_mark_clean_reference(zone_id),
         {},
     ),
-    "test_vision": (lambda c, zone_id, _: c.async_test_vision(zone_id), {}),
+    "test_vision": (_test_vision, {}),
 }
 ADMIN_SERVICES = {"test_vision"}
 
@@ -103,17 +117,19 @@ def async_setup_services(hass: HomeAssistant) -> None:
         schema = vol.Schema({vol.Required(ATTR_DEVICE_ID): cv.string, **fields})
         action = _with_zone(hass, handler)
         if name in ADMIN_SERVICES:
-            async_register_admin_service(hass, DOMAIN, name, action, schema)
+            async_register_admin_service(
+                hass, DOMAIN, name, action, schema, SupportsResponse.OPTIONAL
+            )
         else:
             hass.services.async_register(DOMAIN, name, action, schema)
 
 
 def _with_zone(
     hass: HomeAssistant, handler: Handler
-) -> Callable[[ServiceCall], Awaitable[None]]:
+) -> Callable[[ServiceCall], Awaitable[ServiceResponse]]:
     """Give a handler the coordinator and zone that a call is about."""
 
-    async def handle(call: ServiceCall) -> None:
+    async def handle(call: ServiceCall) -> ServiceResponse:
         entries: list[MowSenseConfigEntry] = hass.config_entries.async_loaded_entries(
             DOMAIN
         )
@@ -126,6 +142,6 @@ def _with_zone(
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="unknown_zone"
             )
-        await handler(entries[0].runtime_data.coordinator, zone_id, call)
+        return await handler(entries[0].runtime_data.coordinator, zone_id, call)
 
     return handle

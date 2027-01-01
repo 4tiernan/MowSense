@@ -1,10 +1,10 @@
 {
   "domain": "mowsense",
   "name": "MowSense",
-  "after_dependencies": ["recorder", "weather"],
+  "after_dependencies": ["camera", "recorder", "weather"],
   "codeowners": ["@4tiernan"],
   "config_flow": true,
-  "dependencies": [],
+  "dependencies": ["http"],
   "documentation": "https://github.com/4tiernan/MowSense",
   "integration_type": "service",
   "iot_class": "calculated",

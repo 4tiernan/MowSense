@@ -15,7 +15,7 @@ from homeassistant.const import (
     STATE_UNKNOWN,
 )
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_change_event,
@@ -24,12 +24,14 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.sun import get_astral_observer
 from homeassistant.util import dt as dt_util
 
+from .alerts import EVENT_TAP, AlertDesk
 from .const import DOMAIN, BlockerReason, SwitchName
 from .control.actuator import ActuationResult, Actuator, Command
 from .control.occupancy import rules_for
 from .control.passages import Due
 from .control.session import SessionManager
 from .decision_log import DecisionLog
+from .delays import DelayWatcher
 from .engine import gates, growth, records, scheduler, wetness
 from .engine.turf import EXPOSURE_FACTORS, growth_target_mm
 from .models import (
@@ -38,6 +40,7 @@ from .models import (
     LogKind,
     Mower,
     MowSenseConfig,
+    ObstacleState,
     StartType,
     WeatherHour,
     WeatherSettings,
@@ -45,9 +48,10 @@ from .models import (
     Zone,
     ZoneState,
 )
-from .notify import DecisionLogSink, EventSink, EventType, MowSenseEvent
+from .notify import EventSink, EventType, MowSenseEvent, Notifier
 from .store import ConfigStore, HistoryStore, StateStore
-from .vision import UnavailableVisionGate, VisionGate, VisionOutcome, VisionStatus
+from .vision import VisionGate, VisionOutcome, VisionStatus
+from .vision.checker import CheckRun, VisionChecker
 from .weather import WeatherProvider, WeatherSnapshot, as_number
 from .weather.ha_entities import HaWeatherProvider
 from .weather.open_meteo import OpenMeteoProvider
@@ -61,6 +65,15 @@ DEBOUNCE_MAX_S: Final = 5.0
 # A longer time without weather is a gap, which is filled from history or averages.
 MAX_STEP: Final = timedelta(hours=1)
 DEFAULT_PRODUCT_DAYS: Final = 3.0
+IMAGE_CARE_INTERVAL: Final = timedelta(hours=1)
+# Stops an obstacle check that should have ended by itself. Much longer than any check
+# takes, including the wait for the ones before it.
+VISION_LIMIT_S: Final = 900
+# A frame that was too dark is tried again at the second evaluation after it.
+DARK_RETRY: Final = timedelta(minutes=9)
+# Waiting for light ends a little before the latest start, so that a zone that is set to
+# mow after a failed check can still start in time.
+LIGHT_MARGIN: Final = timedelta(minutes=1)
 
 
 class ChangeDebouncer:
@@ -147,8 +160,8 @@ class MowSenseCoordinator:
         """Create the coordinator without starting it."""
         self.hass = hass
         self.snapshots: dict[str, ZoneSnapshot] = {}
-        self._config = config
-        self._state = state
+        self.config = self._config = config
+        self.state = self._state = state
         self._provider = self._create_provider(config.data.weather)
         self._provider_key = self._key(config.data.weather)
         self._resolver = WeatherResolver(hass, self._estimate_solar)
@@ -160,10 +173,17 @@ class MowSenseCoordinator:
         self._tasks: set[asyncio.Task[None]] = set()
         # When each zone last passed its vision check.
         self._vision_passed_at: dict[str, datetime] = {}
-        self._vision = vision or UnavailableVisionGate()
+        # When each zone was last too dark to check, by its picture.
+        self._dark_at: dict[str, datetime] = {}
+        self._light_deadlines: list[datetime] = []
+        self.checker = VisionChecker(hass, config, history, self._sun_elevation)
+        self._vision = vision or self.checker
         self._vision_task: asyncio.Task[None] | None = None
-        self._log = DecisionLog(config, history)
-        self._sink = sink or DecisionLogSink(self._log)
+        self.log = self._log = DecisionLog(config, history)
+        self._notifier = Notifier(hass, config, self._log)
+        self.sink = self._sink = sink or self._notifier
+        self.alerts = AlertDesk(self)
+        self._delays = DelayWatcher(lambda: self._state.data.sensor_alerts)
         self._actuator = Actuator(hass, config, state, self._log)
         self.sessions = SessionManager(
             hass,
@@ -177,6 +197,8 @@ class MowSenseCoordinator:
         self._base_weather: WeatherSnapshot | None = None
         self._running = False
         self._cancel_start_timer: Callable[[], None] | None = None
+        # A session that Mark as Clean started, which may begin after the latest start.
+        self._late_session_id: str | None = None
         self._logged: dict[str, tuple[BlockerReason, ...]] = {}
         self._entered_durations: dict[str, float] = {}
 
@@ -191,10 +213,17 @@ class MowSenseCoordinator:
             async_track_time_interval(
                 self.hass, self._on_interval, EVALUATION_INTERVAL
             ),
+            async_track_time_interval(
+                self.hass, self._on_image_care, IMAGE_CARE_INTERVAL
+            ),
             self._config.async_add_listener(self._on_config_change),
+            self.hass.bus.async_listen(EVENT_TAP, self.alerts.async_on_tap),
         ]
         self._track_entities()
         self.sessions.async_start()
+        self.run_in_background(
+            self._async_care_for_images(startup=True), "mowsense image care"
+        )
         self._evaluate_soon()
 
     async def async_stop(self, _event: Event | None = None) -> None:
@@ -214,6 +243,7 @@ class MowSenseCoordinator:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        await self._notifier.async_stop()
 
     @callback
     def async_add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
@@ -263,11 +293,25 @@ class MowSenseCoordinator:
     @callback
     def _evaluate_soon(self) -> None:
         # In the background, so a slow weather source cannot delay startup.
-        self._run_in_background(self.async_evaluate(), "mowsense evaluation")
+        self.run_in_background(self.async_evaluate(), "mowsense evaluation")
 
-    def _run_in_background(
+    @callback
+    def _on_image_care(self, _now: datetime) -> None:
+        self.run_in_background(self._async_care_for_images(), "mowsense image care")
+
+    async def _async_care_for_images(self, *, startup: bool = False) -> None:
+        """Delete images that are due. Problems must not affect anything else."""
+        try:
+            if startup:
+                await self.checker.async_finish_deletions()
+            await self.checker.async_apply_retention()
+        except Exception as err:
+            _LOGGER.warning("Could not tidy up images: %s", type(err).__name__)
+
+    def run_in_background(
         self, work: Coroutine[Any, Any, None], name: str
     ) -> asyncio.Task[None]:
+        """Run a task that ends with the coordinator."""
         task = self.hass.async_create_background_task(work, name)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
@@ -300,9 +344,17 @@ class MowSenseCoordinator:
             self._evaluate_zones(weather, now)
             self._state.async_schedule_save()
             self._log.prune()
+            days = self._config.data.retention.history_days
+            self.alerts.prune(now - timedelta(days=days))
+            events = self._find_delays(now)
             if self._running:
                 self._act_on_schedule(now)
                 self.sessions.kick()
+        self._notify_listeners()
+        for event in events:
+            await self._sink.async_emit(event)
+
+    def _notify_listeners(self) -> None:
         for listener in list(self._listeners):
             listener()
 
@@ -434,25 +486,37 @@ class MowSenseCoordinator:
         config, state = self._config.data, self._state.data
         scheduled: dict[str, gates.GateResult] = {}
         candidates: list[scheduler.Candidate] = []
+        self._light_deadlines = []
         for zone in config.zones:
             zone_state = self._effective_state(zone)
             live = self._live_blockers(zone, zone_state, weather, now)
             # Only for the schedule: a person may try again at once.
             if zone_state.passage_failed_on == dt_util.as_local(now).date():
                 live.add(BlockerReason.PASSAGE_NOT_CONFIRMED)
-            scheduled[zone.id] = self._check(zone, live, now)
-            self._log_evaluation(zone.id, scheduled[zone.id])
             planned = scheduler.planned_start(zone, now, tz)
+            light_deadline = self._light_deadline(zone, now)
+            low_light = now < light_deadline and self._is_dark(zone, planned or now)
+            scheduled[zone.id] = self._check(zone, live, now, low_light=low_light)
+            self._log_evaluation(zone.id, scheduled[zone.id])
+            ready = (
+                planned is not None
+                and self._check(zone, live, planned).ready_except_vision
+            )
+            if (
+                ready
+                and low_light
+                and planned is not None
+                and scheduler.is_in_lead(planned, now)
+            ):
+                self._light_deadlines.append(light_deadline)
             candidates.append(
                 scheduler.Candidate(
                     zone_id=zone.id,
                     ratio=scheduler.due_ratio(zone, zone_state, planned or now, tz),
                     order=zone.order,
                     planned_start=planned,
-                    ready_except_vision=(
-                        planned is not None
-                        and self._check(zone, live, planned).ready_except_vision
-                    ),
+                    ready_except_vision=ready,
+                    low_light=low_light,
                 )
             )
 
@@ -507,8 +571,15 @@ class MowSenseCoordinator:
         live: set[BlockerReason],
         at: datetime,
         start_type: StartType = StartType.SCHEDULED,
+        *,
+        low_light: bool = False,
+        late: bool = False,
     ) -> gates.GateResult:
-        """Apply the checks of a type of start to a start at ``at``."""
+        """Apply the checks of a type of start to a start at ``at``.
+
+        ``low_light`` tells that the obstacle check waits for light, and ``late`` that
+        the start may come after the latest start time.
+        """
         config = self._config.data
         failing = live | scheduler.schedule_blockers(
             config,
@@ -517,10 +588,12 @@ class MowSenseCoordinator:
             at,
             dt_util.get_default_time_zone(),
         )
-        if self.needs_vision(zone) and not scheduler.is_vision_valid(
-            self._vision_passed_at.get(zone.id), at
-        ):
-            failing.add(BlockerReason.VISION_PENDING)
+        if late:
+            failing.discard(BlockerReason.OUTSIDE_WINDOW)
+        if self._lacks_vision(zone, at):
+            failing.add(
+                BlockerReason.LOW_LIGHT if low_light else BlockerReason.VISION_PENDING
+            )
         facts = gates.GateFacts(
             failing=frozenset(failing), dry_run=config.switches.dry_run
         )
@@ -530,6 +603,48 @@ class MowSenseCoordinator:
     def needs_vision(zone: Zone) -> bool:
         """Return whether the zone is checked for obstacles."""
         return zone.camera_entity_id is not None and bool(zone.polygon)
+
+    def _lacks_vision(self, zone: Zone, at: datetime) -> bool:
+        """Return whether a start at ``at`` needs an obstacle check first."""
+        return self.needs_vision(zone) and not scheduler.is_vision_valid(
+            self._vision_passed_at.get(zone.id), at
+        )
+
+    def _light_deadline(self, zone: Zone, now: datetime) -> datetime:
+        """Return until when a scheduled check waits for light."""
+        tz = dt_util.get_default_time_zone()
+        if (planned := scheduler.planned_start(zone, now, tz)) is None:
+            return now
+        return (scheduler.latest_start(zone, planned, tz) or now) - LIGHT_MARGIN
+
+    def _is_dark(self, zone: Zone, start: datetime) -> bool:
+        """Return whether it is too dark now for the check that a start needs."""
+        if not self._lacks_vision(zone, start):
+            return False
+        now = dt_util.utcnow()
+        dark_at = self._dark_at.get(zone.id)
+        return self._sun_elevation(now) < zone.vision.min_sun_elevation or (
+            dark_at is not None and now - dark_at < DARK_RETRY
+        )
+
+    def _find_delays(self, now: datetime) -> list[MowSenseEvent]:
+        """Return the delays and sensor problems that people should know about."""
+        config = self._config.data
+        mowers = {mower.id: mower for mower in config.mowers}
+        sensors: dict[str, dict[BlockerReason, list[str]]] = {}
+        for zone in config.zones:
+            battery = mowers[zone.mower_id].battery_entity_id
+            sensors[zone.id] = {
+                BlockerReason.OCCUPANCY_SENSOR_UNAVAILABLE: [
+                    entity_id
+                    for entity_id in self._occupancy_sensors(zone)
+                    if self._get_state(entity_id) not in (STATE_ON, STATE_OFF)
+                ],
+                BlockerReason.BATTERY_SENSOR_UNAVAILABLE: [battery] if battery else [],
+                BlockerReason.WEATHER_STALE: ["weather"],
+            }
+        results = {key: item.scheduled for key, item in self.snapshots.items()}
+        return self._delays.update(config.zones, results, sensors, now)
 
     def _live_blockers(
         self, zone: Zone, zone_state: ZoneState, weather: ResolvedWeather, now: datetime
@@ -563,15 +678,17 @@ class MowSenseCoordinator:
         failing = {reason for reason, fails in checks.items() if fails}
         return failing | self._occupancy_blockers(zone) | self._mower_blockers(mower)
 
-    def _occupancy_blockers(self, zone: Zone) -> set[BlockerReason]:
-        sensors = {
+    def _occupancy_sensors(self, zone: Zone) -> set[str]:
+        return {
             entity_id
             for rule in rules_for(self._config.data, zone.id)
             for entity_id in rule.sensor_entity_ids
         }
+
+    def _occupancy_blockers(self, zone: Zone) -> set[BlockerReason]:
         return gates.occupancy_blockers(
             {STATE_ON: True, STATE_OFF: False}.get(self._get_state(entity_id))
-            for entity_id in sensors
+            for entity_id in self._occupancy_sensors(zone)
         )
 
     def _mower_blockers(self, mower: Mower) -> set[BlockerReason]:
@@ -612,19 +729,22 @@ class MowSenseCoordinator:
         if self._state.data.session is not None:
             return
         zone = next((s for s in self.snapshots.values() if s.next_in_line), None)
+        moments = list(self._light_deadlines)
         if zone is None:
-            return
-        if zone.vision_check_due:
+            pass
+        elif zone.vision_check_due:
             if self._vision_task is None or self._vision_task.done():
-                self._vision_task = self._run_in_background(
+                self._vision_task = self.run_in_background(
                     self._async_scheduled_vision(self._get_zone(zone.zone_id)),
                     "mowsense scheduled vision check",
                 )
         elif zone.scheduled.ready:
             self._request_start(zone.zone_id, StartType.SCHEDULED, "schedule")
         elif zone.planned_start is not None and zone.planned_start > now:
+            moments.append(zone.planned_start)
+        if moments and self._state.data.session is None:
             self._cancel_start_timer = async_call_later(
-                self.hass, zone.planned_start - now, self._on_planned_start
+                self.hass, max(timedelta(), min(moments) - now), self._on_planned_start
             )
 
     def _clear_start_timer(self) -> None:
@@ -644,20 +764,28 @@ class MowSenseCoordinator:
     # --- What sessions ask ---
 
     def check_start(
-        self, zone: Zone, start_type: StartType, *, own_session: bool = False
+        self,
+        zone: Zone,
+        start_type: StartType,
+        *,
+        own_session: bool = False,
+        late: bool = False,
     ) -> gates.GateResult:
         """Evaluate every check for a start now.
 
         ``own_session`` ignores the active session, because it is the one asking.
+        ``late`` allows a start after the latest start time.
         """
         now = dt_util.utcnow()
         weather = self._resolver.resolve(
             self._base_weather, self._config.data.weather, now
         )
         live = self._live_blockers(zone, self._effective_state(zone), weather, now)
+        session = self._state.data.session
         if own_session:
             live.discard(BlockerReason.SESSION_ACTIVE)
-        return self._check(zone, live, now, start_type)
+            late = session is not None and session.id == self._late_session_id
+        return self._check(zone, live, now, start_type, late=late)
 
     def interruption(self, zone: Zone, due: Due) -> BlockerReason | None:
         """Return the rain or blockout that ends a scheduled mow."""
@@ -682,8 +810,11 @@ class MowSenseCoordinator:
         Passing only satisfies the vision check. Every other check still applies.
         """
         started = dt_util.utcnow()
+        light_deadline = self._light_deadline(zone, started)
+        planned = self._planned_start(zone, started, start_type)
         try:
-            outcome = await self._vision.async_check(zone.id, start_type)
+            async with asyncio.timeout(VISION_LIMIT_S):
+                outcome = await self._vision.async_check(zone.id, start_type)
         except Exception as err:  # whatever went wrong, the failure policy decides
             _LOGGER.warning("The obstacle check failed: %s", type(err).__name__)
             outcome = VisionOutcome(
@@ -692,30 +823,93 @@ class MowSenseCoordinator:
         current = next((z for z in self._config.data.zones if z.id == zone.id), None)
         if current is None:
             return False
-        state = self._state.data.zones[zone.id]
-        today = dt_util.as_local(dt_util.utcnow()).date()
-        passed = outcome.status is VisionStatus.CLEAR or (
-            outcome.status is VisionStatus.FAILED
-            and current.vision.failure_policy is FailurePolicy.FAIL_OPEN
+        now = dt_util.utcnow()
+        self._dark_at.pop(zone.id, None)
+        if (
+            outcome.status is VisionStatus.LOW_LIGHT
+            and start_type is StartType.SCHEDULED
+            and now < light_deadline
+        ):
+            self._dark_at[zone.id] = now  # wait for light
+            return False
+
+        passed = self._apply_vision(current, outcome, started, now)
+        event = self._describe_vision(current, outcome, planned, now, passed=passed)
+        await self._state.async_save()
+        self._notify_listeners()
+        if event:
+            await self._sink.async_emit(event)
+        return passed
+
+    def _planned_start(
+        self, zone: Zone, now: datetime, start_type: StartType
+    ) -> datetime | None:
+        if start_type is not StartType.SCHEDULED:
+            return None
+        return scheduler.planned_start(zone, now, dt_util.get_default_time_zone())
+
+    def _apply_vision(
+        self, zone: Zone, outcome: VisionOutcome, started: datetime, now: datetime
+    ) -> bool:
+        """Record the result of a check and return whether the zone may be mowed."""
+        state, status = self._state.data.zones[zone.id], outcome.status
+        answered = status in (VisionStatus.CLEAR, VisionStatus.OBSTACLE)
+        check = state.obstacle_check = ObstacleState(
+            checked_at=now,
+            obstacle=status is VisionStatus.OBSTACLE if answered else None,
+        )
+        if result := outcome.result:
+            check.confidence = result.confidence
+            check.objects = list(result.objects)
+            check.reasoning = result.reasoning
+            check.model = result.model
+        if outcome.snapshot_id:
+            state.last_image_at = now
+        today = dt_util.as_local(now).date()
+        passed = status is VisionStatus.CLEAR or (
+            not answered and zone.vision.failure_policy is FailurePolicy.FAIL_OPEN
         )
         if passed:
             self._vision_passed_at[zone.id] = started
-        elif outcome.status is VisionStatus.OBSTACLE:
+        elif answered:
             state.obstacle_blocked_on = today
         else:
             state.vision_failed_on = today
-        await self._state.async_save()
-        if outcome.status is not VisionStatus.CLEAR:
-            await self._sink.async_emit(
-                MowSenseEvent(
-                    type=EventType.VISION_PROBLEM,
-                    code=f"vision_{outcome.status.value}",
-                    zone_id=zone.id,
-                    simulated=self._config.data.switches.dry_run,
-                    data={**outcome.data, "passed": passed},
-                )
-            )
         return passed
+
+    def _describe_vision(
+        self,
+        zone: Zone,
+        outcome: VisionOutcome,
+        planned: datetime | None,
+        now: datetime,
+        *,
+        passed: bool,
+    ) -> MowSenseEvent | None:
+        """Return what to tell people. A clear result is only logged."""
+        dry_run = self._config.data.switches.dry_run
+        data = {**outcome.data, "passed": passed}
+        if outcome.status is VisionStatus.CLEAR:
+            self._log.add(
+                LogKind.EVENT,
+                "vision_clear",
+                zone_id=zone.id,
+                simulated=dry_run,
+                data=data,
+            )
+            return None
+        if planned:
+            data["planned"] = planned.isoformat()
+        if not passed:
+            alert = self.alerts.create(zone.id, outcome.snapshot_id, now)
+            data |= {"alert_id": alert.id, "buttons": True}
+        return MowSenseEvent(
+            type=EventType.VISION_PROBLEM,
+            code=f"vision_{outcome.status.value}",
+            zone_id=zone.id,
+            simulated=dry_run,
+            data=data,
+        )
 
     def session_ended(self) -> None:
         """Look for the next zone."""
@@ -744,11 +938,11 @@ class MowSenseCoordinator:
             self._debouncer.trigger()
 
     def _request_start(
-        self, zone_id: str, start_type: StartType, origin: str
+        self, zone_id: str, start_type: StartType, origin: str, *, late: bool = False
     ) -> StartResult:
         """Begin a session if every check passes. Nothing waits in between."""
         zone = self._get_zone(zone_id)
-        result = self.check_start(zone, start_type)
+        result = self.check_start(zone, start_type, late=late)
         warnings = tuple(item.reason for item in result.warnings)
         blockers = tuple(
             item.reason
@@ -757,6 +951,9 @@ class MowSenseCoordinator:
             if start_type is StartType.SCHEDULED or item.check is not gates.Check.VISION
         )
         session = None if blockers else self.sessions.begin(zone, start_type)
+        if session:
+            self._late_session_id = session.id if late else None
+            self._delays.started(zone_id)
         self._log.add(
             LogKind.EVALUATION,
             "start_rejected" if blockers else "start_accepted",
@@ -815,24 +1012,51 @@ class MowSenseCoordinator:
         self._get_zone_state(zone_id).product_until = None
         await self._async_changed(zone_id, "clear_product")
 
+    async def async_accept_clean(
+        self, zone_id: str, alerted_at: datetime, origin: str
+    ) -> StartResult:
+        """Treat the latest obstacle check as passed and mow if nothing else fails.
+
+        After the latest start of the day of the alert, the window does not matter.
+        """
+        zone, state = self._get_zone(zone_id), self._get_zone_state(zone_id)
+        now = dt_util.utcnow()
+        state.obstacle_blocked_on = state.vision_failed_on = None
+        if state.obstacle_check:
+            state.obstacle_check.obstacle = False
+        self._vision_passed_at[zone_id] = now
+        tz = dt_util.get_default_time_zone()
+        latest = scheduler.latest_start(zone, alerted_at, tz)
+        result = self._request_start(
+            zone_id,
+            StartType.SCHEDULED,
+            origin,
+            late=latest is not None and now > latest,
+        )
+        self._notify_listeners()
+        await self._async_changed(zone_id, "marked_clean")
+        return result
+
     async def async_mark_clean_reference(self, zone_id: str) -> None:
         """Save the current camera frame as a clean reference. Never starts a mow."""
-        self._get_zone(zone_id)
-        raise HomeAssistantError(
-            translation_domain=DOMAIN, translation_key="not_available_yet"
-        )
+        await self.checker.async_capture_reference(self._get_zone(zone_id))
+        self._log.add(LogKind.EVENT, "mark_clean_reference", zone_id=zone_id)
 
-    async def async_test_vision(self, zone_id: str) -> None:
+    async def async_test_vision(
+        self, zone_id: str, on_state: Callable[[str], None] | None = None
+    ) -> CheckRun:
         """Run an obstacle check that changes nothing."""
-        self._get_zone(zone_id)
-        raise HomeAssistantError(
-            translation_domain=DOMAIN, translation_key="not_available_yet"
-        )
+        return await self.checker.async_test(self._get_zone(zone_id), on_state)
 
-    async def async_resume_session(self) -> BlockerReason | None:
-        """Resume a mow that occupancy interrupted. Return what blocks it, if any."""
+    async def async_resume_session(
+        self, prompt: str | None = None
+    ) -> BlockerReason | None:
+        """Resume a mow that occupancy interrupted. Return what blocks it, if any.
+
+        ``prompt`` is the ID of the question that a notification asked.
+        """
         try:
-            return self.sessions.async_resume()
+            return self.sessions.async_resume(prompt)
         except ValueError:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="nothing_to_resume"

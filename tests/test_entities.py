@@ -37,6 +37,7 @@ from custom_components.mowsense.models import (
     StartType,
     ZoneState,
 )
+from custom_components.mowsense.vision.checker import CheckRun
 
 NOW = datetime(2026, 6, 3, 2, tzinfo=UTC)
 ZONE_ENTITIES = {
@@ -51,6 +52,7 @@ ZONE_ENTITIES = {
     "button.front_lawn_just_mow",
     "button.front_lawn_mark_clean_reference",
     "button.front_lawn_reset_growth",
+    "image.front_lawn_last_check",
 }
 GLOBAL_ENTITIES = {
     "switch.mowsense_dry_run",
@@ -401,7 +403,7 @@ async def test_other_buttons(home: Home) -> None:
         facade.assert_awaited_once_with("front")
     with pytest.raises(HomeAssistantError) as error:
         await home.act("button", "press", "button.front_lawn_mark_clean_reference")
-    assert error.value.translation_key == "not_available_yet"
+    assert error.value.translation_key == "vision_not_set_up"
 
 
 # --- Zones that come and go ---
@@ -479,7 +481,7 @@ async def test_services(
     method: str,
     arguments: tuple[Any, ...],
 ) -> None:
-    with patch.object(MowSenseCoordinator, method) as facade:
+    with patch.object(MowSenseCoordinator, method, return_value=CheckRun()) as facade:
         await home.call(service, **data)
     facade.assert_awaited_once_with("front", *arguments)
 
@@ -539,7 +541,7 @@ async def test_vision_test_is_for_admins(
         facade.assert_not_called()
     with pytest.raises(HomeAssistantError) as error:
         await home.call("test_vision")
-    assert error.value.translation_key == "not_available_yet"
+    assert error.value.translation_key == "vision_not_set_up"
 
 
 def test_service_descriptions() -> None:

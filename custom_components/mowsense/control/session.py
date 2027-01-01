@@ -1577,7 +1577,12 @@ class SessionManager:
             if terms.ask:
                 if not hold.prompted:
                     hold.prompted = True
-                    self._emit(session, EventType.RESUME_PROMPT, "area_clear")
+                    self._emit(
+                        session,
+                        EventType.RESUME_PROMPT,
+                        "area_clear",
+                        prompt=_prompt_id(session, hold),
+                    )
                 return False
         self._resume_requested = False
         hold.resume_failed = False
@@ -1588,8 +1593,11 @@ class SessionManager:
         return True
 
     @callback
-    def async_resume(self) -> BlockerReason | None:
-        """Resume a mow that waits for a person. Return what blocks it, if anything."""
+    def async_resume(self, prompt: str | None = None) -> BlockerReason | None:
+        """Resume a mow that waits for a person. Return what blocks it, if anything.
+
+        ``prompt`` is the ID of a question that was answered. Only the latest counts.
+        """
         session = self.session
         if (
             session is None
@@ -1597,6 +1605,8 @@ class SessionManager:
             or session.phase not in (SessionPhase.PAUSED, SessionPhase.WAITING_DOCKED)
         ):
             raise ValueError("No mow is waiting to resume")
+        if prompt is not None and prompt != _prompt_id(session, session.hold):
+            raise ValueError("This question was about another interruption")
         if self._active_rules(session):
             return BlockerReason.OCCUPIED
         self._resume_requested = True
@@ -1610,6 +1620,10 @@ _PRETENDED: Final = {
     CommandKind.RESUME: MOWING,
     CommandKind.GO_TO: PAUSED,
 }
+
+
+def _prompt_id(session: ActiveSession, hold: OccupancyHold) -> str:
+    return f"{session.id}_{int(hold.since.timestamp())}"
 
 
 def _known(state: State | None) -> str | None:

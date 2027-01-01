@@ -77,6 +77,11 @@
         "name": "Reset growth"
       }
     },
+    "image": {
+      "last_check": {
+        "name": "Last check"
+      }
+    },
     "sensor": {
       "status": {
         "name": "Status",
@@ -161,14 +166,29 @@
     "auto_mow_needs_start_action": {
       "message": "Automatic mowing needs a start action. Set one for this zone first."
     },
-    "not_available_yet": {
-      "message": "Obstacle detection is not available yet."
-    },
     "not_loaded": {
       "message": "MowSense is not running."
     },
     "start_rejected": {
       "message": "The mow was not started: {reasons}."
+    },
+    "vision_not_set_up": {
+      "message": "Obstacle checks need a camera and a drawn area. Set them up for this zone first."
+    },
+    "vision_busy": {
+      "message": "Other obstacle checks are still running. Try again later."
+    },
+    "camera_failed": {
+      "message": "The camera gave no picture."
+    },
+    "image_unreadable": {
+      "message": "The camera picture could not be read."
+    },
+    "references_pinned": {
+      "message": "This zone already has 4 pinned references. Unpin or delete one first."
+    },
+    "image_not_saved": {
+      "message": "The picture could not be saved."
     }
   },
   "issues": {

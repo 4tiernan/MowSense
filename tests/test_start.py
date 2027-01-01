@@ -15,7 +15,7 @@ from custom_components.mowsense.models import (
     StartType,
     ValidationError,
 )
-from custom_components.mowsense.vision import UnavailableVisionGate, VisionStatus
+from custom_components.mowsense.vision import VisionStatus
 
 from .yard import MOWER, NOON, Yard
 
@@ -159,8 +159,9 @@ async def test_vision_outcomes(
     assert len(yard.vision.checks) == 1
 
 
-async def test_vision_is_unavailable_until_it_exists(yard: Yard) -> None:
-    yard.coordinator._vision = UnavailableVisionGate()
+async def test_vision_fails_closed_until_it_is_set_up(yard: Yard) -> None:
+    """Without a server and model, nothing is asked and nothing starts."""
+    yard.coordinator._vision = yard.coordinator.checker
     await yard.change(_add_camera)
     await yard.start(FORCE_WEATHER)
     assert yard.calls == []
