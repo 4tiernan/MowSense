@@ -376,6 +376,13 @@ class WeatherSource(StrEnum):
     OPEN_METEO = "open_meteo"
 
 
+class RainfallKind(StrEnum):
+    """What a rainfall sensor in mm, cm or inches adds up."""
+
+    LAST_24H = "last_24h"
+    GROWING_TOTAL = "growing_total"
+
+
 class ChargingBehaviour(StrEnum):
     """What a passage does while the mower recharges."""
 
@@ -614,6 +621,7 @@ class WeatherOverrides(Record):
     wind: str | None = _entity("sensor", default=None)
     solar: str | None = _entity("sensor", default=None)
     rainfall: str | None = _entity("sensor", default=None)
+    rainfall_kind: RainfallKind = RainfallKind.LAST_24H  # not used for a rate
     rain_state: str | None = _entity("binary_sensor", default=None)
 
 

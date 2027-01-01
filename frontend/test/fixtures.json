@@ -146,6 +146,7 @@
           "wind": null,
           "solar": null,
           "rainfall": null,
+          "rainfall_kind": "last_24h",
           "rain_state": null
         },
         "wetness_limit": 40.0,

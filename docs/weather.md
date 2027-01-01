@@ -69,10 +69,15 @@ Under **Local sensors** on the Settings page, your own sensors can replace singl
 | Humidity | `sensor` in % |
 | Wind speed | `sensor` with a speed |
 | Solar radiation | `sensor` in W/m² or BTU/(h⋅ft²) |
-| Rainfall | `sensor` with a **growing total** in mm, cm or in, or a rate such as mm/h |
+| Rainfall | `sensor` with a total in mm, cm or in, or a rate such as mm/h |
 | Raining | `binary_sensor` that is on while it rains |
 
 !!! warning "Rainfall sensors"
-    A rainfall total may reset, for example at midnight. A sensor for "rain in the last 24 hours" is not suitable, because MowSense would take every large drop for the start of a new total.
+    If your rainfall sensor shows a total, **Rainfall sensor shows** must match it:
+
+    - **Rain in the last 24 hours** (the default) is for a total that goes down again as old rain passes out of the 24 hours. It also suits "rain today", which starts again at midnight.
+    - **A total that keeps growing** is for a counter that never goes down, except when it starts again from 0. With the other setting, MowSense would take the whole counter for new rain after about a day.
+
+    For a day after Home Assistant starts, MowSense may miss rain that falls while the same amount of older rain leaves the 24-hour total.
 
 If a local sensor has no usable value, MowSense uses the weather source instead and keeps mowing. The Overview page and the attribute `weather_fallbacks` of the status sensor show when this happens.

@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Final
 
 from homeassistant.const import (
@@ -24,7 +24,7 @@ from homeassistant.util.unit_conversion import (
 )
 
 from ..engine.growth import UNKNOWN_CLOUD_FRACTION, Conditions
-from ..models import WeatherOverrides, WeatherSettings
+from ..models import RainfallKind, WeatherOverrides, WeatherSettings
 from . import (
     HOUR,
     MAX_AGE,
@@ -145,16 +145,22 @@ _SENSORS: Final[dict[str, _SensorKind]] = {
     "solar": _SensorKind(UnitOfIrradiance.WATTS_PER_SQUARE_METER, _convert_solar),
 }
 _RAIN_RATES: Final = frozenset(UnitOfVolumetricFlux)
+# How long rain can stay in a 24-hour total. The extra hour is for sensors that
+# remove old rain late.
+_RAIN_MEMORY: Final = timedelta(hours=25)
 
 
 class WeatherResolver:
     """Reads local override sensors and remembers the last rainfall total."""
 
     def __init__(self, hass: HomeAssistant, estimate_solar: SolarEstimate) -> None:
-        """Start without a rainfall total."""
+        """Start without a rainfall total or known rain."""
         self._hass = hass
         self._estimate_solar = estimate_solar
-        self._rain_total: tuple[str, float] | None = None  # entity ID and mm
+        # Entity ID, kind and mm of the last total.
+        self._rain_total: tuple[str, RainfallKind, float] | None = None
+        # When the rain in a 24-hour total was first seen, and mm.
+        self._rain_seen: list[tuple[datetime, float]] = []
 
     def _read(self, name: str, entity_id: str) -> float | None:
         """Return a local sensor's value in metric units, or None if unusable."""
@@ -265,11 +271,16 @@ class WeatherResolver:
         return depth, False
 
     def take_rain(
-        self, weather: ResolvedWeather, settings: WeatherSettings, hours: float
+        self,
+        weather: ResolvedWeather,
+        settings: WeatherSettings,
+        hours: float,
+        now: datetime,
     ) -> float:
         """Return the rain in mm since the last call, ``hours`` ago.
 
-        A rainfall sensor in mm is read as a growing total, one in mm/h as a rate.
+        A rainfall sensor in mm/h is read as a rate. One in mm is a total, of the
+        kind that the settings name.
         """
         fallback = weather.rain_mm_per_h * hours
         entity_id = settings.overrides.rainfall
@@ -281,12 +292,33 @@ class WeatherResolver:
         if is_rate:
             self._rain_total = None
             return value * hours
-        last, self._rain_total = self._rain_total, (entity_id, value)
-        if last is None or last[0] != entity_id:
-            return fallback  # the sensor was not followed during this period
-        if value >= last[1]:
-            return value - last[1]
-        return value if value < RESET_RATIO * last[1] else 0.0
+        kind = settings.overrides.rainfall_kind
+        last, self._rain_total = self._rain_total, (entity_id, kind, value)
+        if last is None or last[:2] != (entity_id, kind):
+            # The sensor was not followed during this period.
+            self._rain_seen = [(now, value)]
+            return fallback
+        if kind is RainfallKind.LAST_24H:
+            return self._new_rain_in_24h_total(last[2], value, now)
+        if value >= last[2]:
+            return value - last[2]
+        return value if value < RESET_RATIO * last[2] else 0.0
+
+    def _new_rain_in_24h_total(self, last: float, value: float, now: datetime) -> float:
+        """Return the new rain in a total that also loses the rain of a day ago.
+
+        A rise is new rain. In long rain the total can stay level or fall, because old
+        rain leaves as new rain arrives. Then the new rain is what the total has above
+        all rain that could still be in it.
+        """
+        self._rain_seen = [
+            (at, mm) for at, mm in self._rain_seen if now - at < _RAIN_MEMORY
+        ]
+        known = sum(mm for _, mm in self._rain_seen)
+        new = max(0.0, value - last, value - known)
+        if new > 0:
+            self._rain_seen.append((now, new))
+        return new
 
 
 def _rain_without_sensor(

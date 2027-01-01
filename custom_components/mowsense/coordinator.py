@@ -439,7 +439,9 @@ class MowSenseCoordinator:
         hours = (end - start) / growth.HOUR
         if conditions is None or hours <= 0:
             return
-        rain = self._resolver.take_rain(weather, self._config.data.weather, hours)
+        rain = self._resolver.take_rain(
+            weather, self._config.data.weather, hours, end
+        )
         growth.record_conditions(
             self._state.data.weather_hours, start, end, conditions, rain
         )

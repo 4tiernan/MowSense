@@ -346,7 +346,7 @@ Small gaps in the spec, settled here so that each step makes the same choice:
 - **Start action.** §8 has no row for `start_action_missing`. It blocks all four start types, because §4 makes the mow buttons unavailable without one.
 - **Stale weather.** Base temperature, humidity and at least one forecast hour in the next 3 h are required, even if local sensors work. Otherwise `weather_stale` blocks. A forecast that cannot be refreshed is used for up to 2 h.
 - **Forecast amount.** An hour that is only partly inside the 3 h counts in proportion.
-- **Rain sensors.** A rainfall sensor in mm, cm or inches is read as a growing total that may reset, and one in mm/h or similar as a rate. A sensor for "rain in the last 24 h" is therefore not suitable. Current rain blocks if either the rain sensor or the weather source reports it.
+- **Rain sensors.** A rainfall sensor in mm/h or similar is read as a rate. One in mm, cm or inches is a total: rain in the last 24 h by default, as the owner decided on 2027-01-01, or a growing total that may reset (`rainfall_kind`). Current rain blocks if either the rain sensor or the weather source reports it.
 - **Solar override.** If it fails, Open-Meteo's own solar value is used when that is the source, and the `Rs` estimate otherwise.
 - **Soil water.** `S` is updated before `f_water` is read from it, in the order §6 lists them. Growth and soil use hourly averages, while wetness is updated at every evaluation.
 - **Gaps.** More than 1 h without weather is a gap. Missing hours come from history, or else get the average weather of the last 24 known hours, and both growth and wetness are calculated from them. A new zone starts at the current hour.

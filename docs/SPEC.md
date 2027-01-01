@@ -268,6 +268,8 @@ Probability is the highest hourly value in the next 3 h, and amount is the total
 
 **Rainfall** for the wetness and soil models comes from the local rainfall sensor, then the forecast amount for the current hour. If neither exists, a rain condition counts as 1 mm/h **[assumed]**.
 
+A local rainfall sensor in mm/h is a rate. One in mm is a total, and a setting says which kind: **rain in the last 24 h** (default) or a growing total that may reset. In a 24 h total, a fall is old rain leaving, never a reset. New rain is the largest of 0, the rise since the last reading, and the total minus all rain first seen in the past 25 h.
+
 **Cloud fraction** `n` comes from `cloud_coverage / 100`. If that is missing, it is estimated from the condition:
 
 | Condition | `n` |

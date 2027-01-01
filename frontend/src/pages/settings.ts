@@ -182,6 +182,18 @@ class SettingsPage extends Page {
           ${OVERRIDES.map(([key, label, domain]) =>
             entityField(this.draft, `weather.overrides.${key}`, label, hass, [domain], { optional: "Use the weather source" }),
           )}
+          ${weather.overrides["rainfall"]
+            ? selectField(
+                this.draft,
+                "weather.overrides.rainfall_kind",
+                "Rainfall sensor shows",
+                [
+                  ["last_24h", "Rain in the last 24 hours"],
+                  ["growing_total", "A total that keeps growing"],
+                ],
+                { help: "Not used if the sensor shows a rate, such as mm/h." },
+              )
+            : nothing}
         </div>
       </details>
     </section>`;

@@ -165,7 +165,7 @@ def test_rainfall_without_a_sensor(
 ) -> None:
     weather = resolver.resolve(_snapshot(**values), _settings(), NOW)
     assert weather.rain_mm_per_h == expected
-    assert resolver.take_rain(weather, _settings(), 0.5) == expected / 2
+    assert resolver.take_rain(weather, _settings(), 0.5, NOW) == expected / 2
 
 
 # --- R13: local sensors and stale weather ---
@@ -292,14 +292,16 @@ async def test_current_rain(
     assert weather.rain_sensor_on is (sensor == "on")
 
 
-async def test_rainfall_total(hass: HomeAssistant, resolver: WeatherResolver) -> None:
-    settings = _settings(rainfall="sensor.rain")
+async def test_growing_rainfall_total(
+    hass: HomeAssistant, resolver: WeatherResolver
+) -> None:
+    settings = _settings(rainfall="sensor.rain", rainfall_kind="growing_total")
     snapshot = _snapshot(forecast=(ForecastHour(start=NOW, precipitation_mm=6.0),))
 
     def take(state: str, unit: str = "mm") -> float:
         hass.states.async_set("sensor.rain", state, {"unit_of_measurement": unit})
         weather = resolver.resolve(snapshot, settings, NOW)
-        return resolver.take_rain(weather, settings, 0.5)
+        return resolver.take_rain(weather, settings, 0.5, NOW)
 
     assert take("10") == 3  # the first total has nothing to compare with
     assert take("10") == 0
@@ -312,12 +314,70 @@ async def test_rainfall_total(hass: HomeAssistant, resolver: WeatherResolver) ->
     assert take("51") == 1
 
 
+def _follow_24h_total(
+    hass: HomeAssistant, resolver: WeatherResolver, totals: list[float | str]
+) -> list[float]:
+    """Return the new rain for a 24-hour total that is read every hour."""
+    settings = _settings(rainfall="sensor.rain")
+    result = []
+    for i, total in enumerate(totals):
+        now = NOW + i * HOUR
+        hass.states.async_set("sensor.rain", str(total), {"unit_of_measurement": "mm"})
+        snapshot = _snapshot(
+            observed_at=now, forecast=(ForecastHour(start=now, precipitation_mm=7.0),)
+        )
+        weather = resolver.resolve(snapshot, settings, now)
+        result.append(resolver.take_rain(weather, settings, 1, now))
+    return result
+
+
+@pytest.mark.parametrize("lag", [0, 1])
+async def test_old_rain_leaving_a_24h_total_is_not_new_rain(
+    hass: HomeAssistant, resolver: WeatherResolver, lag: int
+) -> None:
+    """A shower leaves the total a day later, at once or in steps."""
+    day = 24 + lag
+    totals = [0.0, 4.0, 10.0] + [10.0] * (day - 2) + [6.0] + [0.0] * 30
+    rain = _follow_24h_total(hass, resolver, totals)
+    assert rain[1:3] == [4, 6]
+    assert sum(rain[3:]) == 0
+
+
+async def test_rain_before_the_24h_total_was_followed(
+    hass: HomeAssistant, resolver: WeatherResolver
+) -> None:
+    """The first total is old rain of unknown age, also after an outage."""
+    rain = _follow_24h_total(
+        hass, resolver, [10.0] * 10 + ["unavailable"] + [12.0] * 23 + [0.0] * 30
+    )
+    assert rain[0] == rain[10] == rain[11] == 7  # from the forecast
+    assert sum(rain) == 21
+
+
+async def test_long_rain_in_a_24h_total(
+    hass: HomeAssistant, resolver: WeatherResolver
+) -> None:
+    """Steady rain keeps the total level after a day, but it still counts."""
+    totals = [float(min(i, 24)) for i in range(73)]
+    rain = _follow_24h_total(hass, resolver, totals)
+    assert sum(rain[1:25]) == 24
+    assert 44 <= sum(rain[25:]) <= 48
+
+
+async def test_daily_total_in_24h_mode(
+    hass: HomeAssistant, resolver: WeatherResolver
+) -> None:
+    """Rain today starts again at midnight, and only later rises are new."""
+    rain = _follow_24h_total(hass, resolver, [0.0, 8.0, 8.0, 0.0, 3.0, 3.0, 9.0])
+    assert rain[1:] == [8, 0, 0, 3, 0, 6]
+
+
 async def test_rainfall_rate(hass: HomeAssistant, resolver: WeatherResolver) -> None:
     settings = _settings(rainfall="sensor.rain")
     for unit, expected in (("mm/h", 2), ("in/h", 50.8)):
         hass.states.async_set("sensor.rain", "4", {"unit_of_measurement": unit})
         weather = resolver.resolve(_snapshot(), settings, NOW)
-        rain = resolver.take_rain(weather, settings, 0.5)
+        rain = resolver.take_rain(weather, settings, 0.5, NOW)
         assert rain == pytest.approx(expected)
 
 
