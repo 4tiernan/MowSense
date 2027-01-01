@@ -164,7 +164,7 @@ def _decode_temporal(kind: type, value: Any, path: str) -> Any:
         result = kind.fromisoformat(value)
     except ValueError:
         raise ValidationError(path, f"must be an ISO {kind.__name__}") from None
-    if kind is datetime and result.tzinfo is None:
+    if issubclass(kind, datetime) and result.tzinfo is None:
         raise ValidationError(path, "must have a timezone")
     if kind is time and result.tzinfo is not None:
         raise ValidationError(path, "must not have a timezone")
@@ -211,7 +211,7 @@ def _decode(kind: Any, value: Any, path: str) -> Any:
         except ValueError:
             allowed = ", ".join(member.value for member in kind)
             raise ValidationError(path, f"must be one of: {allowed}") from None
-    if kind in (datetime, date, time):
+    if issubclass(kind, (date, time)):  # a datetime is a date
         return _decode_temporal(kind, value, path)
     return _decode_scalar(kind, value, path)
 
@@ -801,7 +801,7 @@ class LastRun(Record):
 class ZoneState(Record):
     """Calculated and recorded values of one zone."""
 
-    updated_at: datetime | None = None  # when growth and water were last calculated
+    updated_at: datetime | None = None  # end of the last hour added to growth and soil
     predicted_growth_mm: float = _number(0, math.inf, 0.0)
     soil_water_mm: float = _number(0, 25, 12.5)
     surface_water_mm: float = _number(0, 1.2, 0.0)
@@ -826,6 +826,29 @@ class ZoneState(Record):
 
 
 @dataclass(slots=True, kw_only=True)
+class WeatherHour(Record):
+    """Average weather of one UTC hour. The latest one may still be filling up."""
+
+    start: datetime
+    covered_s: float = _number(0, 3600)  # how much of the hour was observed
+    temperature_c: float
+    humidity: float = _number(0, 100)
+    wind_ms: float = _number(0, math.inf)
+    cloud: float = _number(0, 1)
+    solar_w: float = _number(0, math.inf)
+    rain_mm: float = _number(0, math.inf)
+    et_mm: float | None = None  # only from a source with its own evapotranspiration
+
+
+@dataclass(slots=True, kw_only=True)
+class TemperatureReading(Record):
+    """A temperature kept for the frost check."""
+
+    at: datetime
+    temperature_c: float
+
+
+@dataclass(slots=True, kw_only=True)
 class Alert(Record):
     """An obstacle alert whose buttons can be used once."""
 
@@ -845,6 +868,9 @@ class MowSenseState(Record):
     session: ActiveSession | None = None
     stopped_by_person_on: date | None = None
     alerts: list[Alert] = field(default_factory=list)
+    weather_at: datetime | None = None  # when wetness was last calculated
+    weather_hours: list[WeatherHour] = field(default_factory=list)  # oldest first
+    recent_lows: list[TemperatureReading] = field(default_factory=list)
 
 
 # --- History (mowsense.history) ---------------------------------------------------

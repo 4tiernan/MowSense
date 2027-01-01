@@ -1,6 +1,7 @@
 {
   "domain": "mowsense",
   "name": "MowSense",
+  "after_dependencies": ["recorder", "weather"],
   "codeowners": ["@4tiernan"],
   "config_flow": true,
   "dependencies": [],

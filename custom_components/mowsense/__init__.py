@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError
 from homeassistant.helpers import issue_registry as ir
@@ -23,6 +24,7 @@ from .const import (
     ISSUE_CONFIG_MISSING,
     MEDIA_DIR,
 )
+from .coordinator import MowSenseCoordinator
 from .models import MowSenseConfig, ValidationError
 from .store import ConfigStore, HistoryStore, StateStore
 
@@ -34,6 +36,7 @@ class MowSenseData:
     config: ConfigStore
     state: StateStore
     history: HistoryStore
+    coordinator: MowSenseCoordinator
 
 
 type MowSenseConfigEntry = ConfigEntry[MowSenseData]
@@ -88,12 +91,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: MowSenseConfigEntry) -> 
         hass.config_entries.async_update_entry(entry, data={})
     ir.async_delete_issue(hass, DOMAIN, ISSUE_CONFIG_MISSING)
 
-    entry.runtime_data = MowSenseData(config=config, state=state, history=history)
+    coordinator = MowSenseCoordinator(hass, config, state)
+    entry.runtime_data = MowSenseData(
+        config=config, state=state, history=history, coordinator=coordinator
+    )
+    coordinator.async_start()
+    entry.async_on_unload(
+        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, coordinator.async_stop)
+    )
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: MowSenseConfigEntry) -> bool:
-    """Write changes that are still waiting to be saved."""
+    """Stop evaluating and write changes that are still waiting to be saved."""
+    await entry.runtime_data.coordinator.async_stop()
     await entry.runtime_data.state.async_flush()
     await entry.runtime_data.history.async_flush()
     return True

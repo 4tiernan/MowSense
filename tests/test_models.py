@@ -341,7 +341,11 @@ def test_file_names_cannot_leave_their_folder(name: str) -> None:
         ).validated()
 
 
-@pytest.mark.parametrize("module", [const, models])
-def test_no_home_assistant_imports(module: Any) -> None:
-    source = Path(module.__file__).read_text(encoding="utf-8")
+ROOT = Path(models.__file__).parent
+PURE = [Path(const.__file__), Path(models.__file__), *(ROOT / "engine").glob("**/*.py")]
+
+
+@pytest.mark.parametrize("path", PURE, ids=lambda path: path.stem)
+def test_no_home_assistant_imports(path: Path) -> None:
+    source = path.read_text(encoding="utf-8")
     assert not re.search(r"^\s*(from|import) homeassistant", source, re.MULTILINE)

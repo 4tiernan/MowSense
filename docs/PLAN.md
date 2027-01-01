@@ -1,6 +1,6 @@
 # MowSense v1 Build Plan
 
-This plan expands the build order in section 16 of `docs/SPEC.md` (the source of truth; "§" below means a section of it) into deliverables and checks. If the plan and the spec disagree, the spec wins.
+This plan expands the build order in section 16 of `docs/SPEC.md` (the source of truth; "§" below means a section of it) into deliverables and checks. If the plan and the spec disagree, the spec wins, except for the [owner's decisions](#owners-decisions) recorded here.
 
 ## How to use this plan
 
@@ -10,15 +10,15 @@ This plan expands the build order in section 16 of `docs/SPEC.md` (the source of
 - Every step ends with the [common checks](#common-checks) passing and one local commit. Do not push. Stage files by explicit path, because `docs/SPEC.md` may carry an uncommitted edit by the owner.
 - Each required test has one owning step, labelled **R1–R22** in the order of the §16 "Required tests" list. Key Invariants from `CLAUDE.md` are labelled **K1–K5**.
 
-## Open questions for the owner
+## Owner's decisions
 
-Do not settle these silently. Use the owner's answer if it is recorded here; otherwise stop and report when you reach the step.
+Decided by the owner on 2027-01-01. They take precedence over the corresponding wording in `docs/SPEC.md`, which is unchanged. Do not settle new questions of this kind silently: stop and report them.
 
-| # | Question | Needed by | Recommended answer |
-|---|---|---|---|
-| Q1 | §2 allows drain commands only if the session "made a real start", but gates open before the start action (§9 `OPENING`). If `dry_run` turns on after a gate has really opened and before the mower is started, closing that gate would be refused and it would stay open. | Step 3 | Count a session as real once it has sent any real command, including a passage open. Simulated sessions are still refused. |
-| Q2 | §8 lets Just Mow ignore "another session is active", but the spec does not say what happens to that session and its open gates. §9 also says no new session can start during a drain. | Step 3 | While a MowSense session is active or draining, reject Just Mow with `session_active`. This changes one cell of the §8 table. |
-| Q3 | The §8 table has no row for mower state, so it is unclear whether Force starts are blocked by `mower_not_docked` and `mower_unavailable`. | Step 2 | Both Force types require a docked, available mower. Just Mow does not check. |
+| # | Question | Decision | Replaces | Used in |
+|---|---|---|---|---|
+| Q1 | When does a session count as real, so that a drain may act on it? | Once it has sent **any real command, including opening a passage**. A drain may therefore close a passage that was opened before the mower started. Simulated sessions are still refused. | §2, "the session made a real start" | Step 3 |
+| Q2 | What does Just Mow do while another session is active? | It is **rejected with `session_active`** while any session is active or draining. | §8 table, "Another session is active" for Just Mow | Step 2 (table), step 3 |
+| Q3 | Which starts check that the mower is docked and available? | Scheduled and **both Force types** require it (`mower_not_docked`, `mower_unavailable`). Just Mow does not check. | §8 table, which has no such row | Step 2 (table), step 3 |
 
 ## Development environment
 
@@ -64,10 +64,10 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 |---|---|---|
 | `models.py` | Step 1 | Typed records for everything in §3, with `to_dict`/`from_dict` and validation that raises `ValidationError` with a field path; `validated()` returns a checked copy. Creating a record directly does not validate it. New fields with a default need no migration. Holds the shared enums, including `StartType` and `SessionPhase`. No HA imports |
 | `store.py` | Step 1 | `ConfigStore`, `StateStore`, `HistoryStore`. `ConfigStore.async_update(mutator)` validates, saves and notifies listeners; it is the only way to change settings. The mutator edits a copy, and `data` is read-only. For state and history, edit `data` in place, then call `async_save()` (now, validated) or `async_schedule_save()` (within 30 s). All three are in `entry.runtime_data` (`MowSenseData`) |
-| `engine/` | Step 2 | Pure functions on values and timezone-aware datetimes. No HA imports, I/O or clock reads |
-| `engine/gates.py` | Step 2 | `evaluate(facts, start_type) -> GateResult` with ordered `Blocker` items (§8 names, from `BlockerReason` in `const.py`), `first`, `ready`, `ready_except_vision` and `warnings`. `StartType` (from `models.py`): `SCHEDULED`, `FORCE_BYPASS_WEATHER`, `FORCE_BYPASS_ALL`, `JUST_MOW` |
-| `weather/` | Step 2 | `WeatherProvider` protocol: `async_get_snapshot()` (current values, hourly forecast, timestamp) and `async_get_history(start, end)` |
-| `coordinator.py` | Step 2, extended in 3 | `MowSenseCoordinator`: evaluation, debounce and a per-zone `ZoneSnapshot` for entities and the panel. From step 3 it also holds the command facade below |
+| `engine/` | Step 2 | Pure functions on values and timezone-aware datetimes. No HA imports, I/O or clock reads. Compare and subtract datetimes in UTC, because Python ignores DST between two local times |
+| `engine/gates.py` | Step 2 | `evaluate(facts, start_type) -> GateResult` with ordered `Blocker` items (§8 names, from `BlockerReason` in `const.py`), `first`, `ready`, `ready_except_vision`, `has(reason)`, `warnings` and `dry_run`. `GateFacts` holds the set of failing `BlockerReason`s and `dry_run`; the coordinator collects it. `StartType` (from `models.py`): `SCHEDULED`, `FORCE_BYPASS_WEATHER`, `FORCE_BYPASS_ALL`, `JUST_MOW` |
+| `weather/` | Step 2 | `WeatherProvider` protocol: `async_get_snapshot()` (current values, hourly forecast, timestamp) and `async_get_history(start, end)`, which returns `WeatherHour` records. All values are metric and in UTC |
+| `coordinator.py` | Step 2, extended in 3 | `MowSenseCoordinator`: evaluation, debounce and a per-zone `ZoneSnapshot` (in `snapshots`) for entities and the panel; `async_add_listener` reports each evaluation. `next_in_line` and `vision_check_due` tell step 3 what to check or start. `_vision_passed_at` holds passed vision checks and stays empty until step 3. From step 3 it also holds the command facade below |
 | Command facade | Step 3 | Coordinator methods used by entities, services, notification taps and the panel alike: `async_request_start(zone_id, start_type, origin)`, `async_skip_today`, `async_reset_growth`, `async_record_full_mow`, `async_log_product`, `async_clear_product`, `async_resume_session`, `async_assign_manual_mow`, `async_set_switch`, `async_test_passage` |
 | `control/actuator.py` | Step 3 | `async_execute(command, *, session_id=None, allow_during_dry_run_drain=False) -> ActuationResult` (`SENT`, `SIMULATED`, `REFUSED`, `FAILED`). `command` has a kind (`START`, `DOCK`, `PAUSE`, `RESUME`, `GO_TO`, `OPEN_PASSAGE`, `CLOSE_PASSAGE`) and a target. Nothing else calls a mower, cover or custom action |
 | `VisionGate` in `vision/__init__.py` | Step 3 defines, step 5 implements | `async_check(zone_id, start_type) -> VisionOutcome`. Until step 5, `UnavailableVisionGate` reports a failure, so the zone's failure policy applies |
@@ -114,36 +114,36 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 
 ### Deliverables
 
-- [ ] `engine/turf.py`: presets and growth target rules.
-- [ ] `engine/growth.py`: temperature, light, water and soil models, hourly accumulation, gap filling, full and partial mow credit, median duration.
-- [ ] `engine/wetness.py`: rain, dew, drying and score.
-- [ ] `engine/gates.py`: every §8 check and blocker, with the check-by-start-type table held as data. Vision, passage and session facts are inputs.
-- [ ] `engine/scheduler.py`: due rules, windows, quiet hours, blockouts across midnight, overrun hold, zone order, same-day repeat rule, and the "vision may run now" decision with its 15-minute lead and 30-minute validity.
-- [ ] `weather/ha_entities.py` and `weather/open_meteo.py`: the two providers. Open-Meteo uses HA's HTTP client and rounded coordinates.
-- [ ] `weather/resolver.py` (added): local override sensors, forecast, rainfall and cloud fallbacks, staleness, unit conversion to metric, and fallback details for `status`.
-- [ ] `coordinator.py`: 5-minute and change-triggered evaluation with debounce, hourly growth and wetness updates, persistence, `ZoneSnapshot`. It starts nothing yet.
+- [x] `engine/turf.py`: presets and growth target rules.
+- [x] `engine/growth.py`: temperature, light, water and soil models, hourly accumulation, gap filling, full and partial mow credit, median duration.
+- [x] `engine/wetness.py`: rain, dew, drying and score.
+- [x] `engine/gates.py`: every §8 check and blocker, with the check-by-start-type table held as data. Vision, passage and session facts are inputs.
+- [x] `engine/scheduler.py`: due rules, windows, quiet hours, blockouts across midnight, overrun hold, zone order, same-day repeat rule, and the "vision may run now" decision with its 15-minute lead and 30-minute validity.
+- [x] `weather/ha_entities.py` and `weather/open_meteo.py`: the two providers. Open-Meteo uses HA's HTTP client and rounded coordinates.
+- [x] `weather/resolver.py` (added): local override sensors, forecast, rainfall and cloud fallbacks, staleness, unit conversion to metric, and fallback details for `status`.
+- [x] `coordinator.py`: 5-minute and change-triggered evaluation with debounce, hourly growth and wetness updates, persistence, `ZoneSnapshot`. It starts nothing yet.
 
 ### Checks
 
-- [ ] **R8** Every cell of the §8 table, generated from a table written out separately in the test. Rows enacted elsewhere (`dry_run`, passages) are also tested in step 3.
-- [ ] **R11** Dew leaves `W` unchanged when it is above 0.5 mm.
-- [ ] **R13** An unavailable override sensor falls back to base weather; stale base weather still blocks.
-- [ ] **R14** Forecasts without probability, amount or cloud cover use the documented fallbacks.
-- [ ] **R19** Growth and wetness against fixed examples, including both DST changes.
-- [ ] Due rules: minimum and maximum interval, `0` disabling the maximum, a zone never mowed, several zones due, a blocked zone passed over.
-- [ ] Debounce: 1.5 s, with the 5 s limit under a constantly changing sensor.
-- [ ] A test that no module in `engine/` imports `homeassistant`.
-- [ ] Common checks pass.
+- [x] **R8** Every cell of the §8 table, generated from a table written out separately in the test. Rows enacted elsewhere (`dry_run`, passages) are also tested in step 3.
+- [x] **R11** Dew leaves `W` unchanged when it is above 0.5 mm.
+- [x] **R13** An unavailable override sensor falls back to base weather; stale base weather still blocks.
+- [x] **R14** Forecasts without probability, amount or cloud cover use the documented fallbacks.
+- [x] **R19** Growth and wetness against fixed examples, including both DST changes.
+- [x] Due rules: minimum and maximum interval, `0` disabling the maximum, a zone never mowed, several zones due, a blocked zone passed over.
+- [x] Debounce: 1.5 s, with the 5 s limit under a constantly changing sensor.
+- [x] A test that no module in `engine/` imports `homeassistant`.
+- [x] Common checks pass.
 
 **Deferred:** starting mows, skip and stop flags being set, and the simulated growth counter (step 3). Forecast alerts are sent from step 5.
 
 ## Step 3: Actuator, sessions, passages and occupancy
 
-**Goal:** MowSense can run a complete mow safely, including interruptions, `dry_run` and restarts. Covers §2 (`dry_run` enforcement), §4, §9, §10 and §11. Needs answers to Q1 and Q2.
+**Goal:** MowSense can run a complete mow safely, including interruptions, `dry_run` and restarts. Covers §2 (`dry_run` enforcement), §4, §9, §10 and §11, with the owner's decisions Q1, Q2 and Q3.
 
 ### Deliverables
 
-- [ ] `control/actuator.py`: the only route for real service calls, with the §2 drain checks, templated start and override actions, and `go_to_x`.
+- [ ] `control/actuator.py`: the only route for real service calls, with the §2 drain checks (a session is real once it has sent any real command, Q1), templated start and override actions, and `go_to_x`.
 - [ ] `control/session.py`: the §9 state machine, start confirmation, completion and partial credit, recharge, interruptions, "respect it for the day", draining, manual mow detection, simulated sessions and restart recovery. Only its teardown code may pass `allow_during_dry_run_drain=True`.
 - [ ] `control/passages.py`: open and confirm, transit close, reopen on return, safe closing, charging settings, mower-unavailable option, contact inversion, and the passage test (which also obeys safe closing).
 - [ ] `control/occupancy.py`: rules, resume behaviour, time limits, unavailable sensors.
@@ -165,8 +165,9 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 - [ ] **R16** Passages stay open while recharging by default, and contact inversion works.
 - [ ] **R17** Auto-resume from the dock runs the full start sequence.
 - [ ] **R21** Restart during each session state, including `DRAINING` and an unknown mower state.
-- [ ] A drain from each active state, including after a passage has opened but before the mower starts (Q1).
+- [ ] A drain from each active state, including after a passage has really opened but before the mower starts: the passage is closed (Q1).
 - [ ] Every row of the §9 interruption table, for scheduled and forced runs; Just Mow sends only the start action.
+- [ ] Just Mow is rejected with `session_active` while a session is active or draining (Q2). Both Force types are rejected unless the mower is docked and available (Q3).
 - [ ] A test that no module outside `control/actuator.py` calls mower, cover or custom actions.
 - [ ] Common checks pass.
 - [ ] **(manual)** Verify while building: whether a dock command cancels the mower's own pending resume while charging.
@@ -299,3 +300,15 @@ Small gaps in the spec, settled here so that each step makes the same choice:
 - **Mark as Clean** clears `obstacle_blocked_today` for that zone, since the check then counts as passed.
 - **Simulated passages** confirm open at once in a simulated session, because the real cover never moves.
 - **Frontend toolchain in step 1.** CI compares the bundle from the start, so the minimal bundle is created with the scaffold and the real panel in step 6.
+- **Days.** The minimum and maximum intervals count local calendar days, so a zone mowed on Monday at 14:30 may be mowed again on Wednesday at 10:00.
+- **Start action.** §8 has no row for `start_action_missing`. It blocks all four start types, because §4 makes the mow buttons unavailable without one.
+- **Stale weather.** Base temperature, humidity and at least one forecast hour in the next 3 h are required, even if local sensors work. Otherwise `weather_stale` blocks. A forecast that cannot be refreshed is used for up to 2 h.
+- **Forecast amount.** An hour that is only partly inside the 3 h counts in proportion.
+- **Rain sensors.** A rainfall sensor in mm, cm or inches is read as a growing total that may reset, and one in mm/h or similar as a rate. A sensor for "rain in the last 24 h" is therefore not suitable. Current rain blocks if either the rain sensor or the weather source reports it.
+- **Solar override.** If it fails, Open-Meteo's own solar value is used when that is the source, and the `Rs` estimate otherwise.
+- **Soil water.** `S` is updated before `f_water` is read from it, in the order §6 lists them. Growth and soil use hourly averages, while wetness is updated at every evaluation.
+- **Gaps.** More than 1 h without weather is a gap. Missing hours come from history, or else get the average weather of the last 24 known hours, and both growth and wetness are calculated from them. A new zone starts at the current hour.
+- **Light on a new install.** Hours of the past day without any data are estimated from sun elevation with unknown cloud (0.5).
+- **Priority.** The zone with the highest ratio among those within 15 minutes of their planned start is next, even if a lower one could start a few minutes sooner. A zone waiting for light is passed over.
+- **Next mow** is an estimate that assumes growth stays as it is, so a zone below its target shows the date of its maximum interval.
+- **Open-Meteo** is asked at most every 15 minutes, or 5 minutes after a failure.
