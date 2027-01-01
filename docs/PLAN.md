@@ -142,7 +142,7 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 - [x] Removal deletes stores, history and references, and keeps dataset images.
 - [x] Verify while building: minimum HA version fixed from the APIs used.
 - [x] Common checks pass.
-- [ ] **(manual)** All GitHub Actions jobs pass once the owner pushes. hassfest 2026.10.4 was run by hand on step 1 and passed. HACS validation is expected to fail until the repo has a README (step 7), a brand icon (not in any step yet), and a GitHub description and topics (owner). Pages must be set to deploy from GitHub Actions.
+- [ ] **(manual)** All GitHub Actions jobs pass once the owner pushes. hassfest 2026.10.4 was run by hand on the finished code (step 7) and passed. HACS validation is expected to fail until the owner adds a brand icon as `custom_components/mowsense/brand/icon.png`, and a GitHub description and topics. Pages must be set to deploy from GitHub Actions.
 
 **Deferred:** registering the sidebar panel (step 6), entities (step 4), image processing (step 5).
 
@@ -318,20 +318,20 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 
 ### Deliverables
 
-- [ ] `README.md`: what it does, HACS installation, the vibe-coded with Claude Code notice and the AI safety note.
-- [ ] `docs/` user pages: installation, first setup (including leaving `dry_run`), zones and start actions, growth and weather, passages, occupancy, vision and Ollama, notifications, entities and services, troubleshooting by blocker reason. Both notices appear here too.
-- [ ] Ollama model suggestions, listing only models that were actually tested. If none were, say so.
-- [ ] Known limits: mowers that ignore the dock command while charging, and passages with slow polling.
-- [ ] `mkdocs.yml`: final navigation.
-- [ ] Release version in `manifest.json`, a changelog entry, and a check of `hacs.json` and the minimum HA version against the finished code.
-- [ ] Final review of the spec, section by section, against the code. Report gaps rather than adding features.
+- [x] `README.md`: what it does, HACS installation, the vibe-coded with Claude Code notice and the AI safety note.
+- [x] `docs/` user pages: installation, first setup (including leaving `dry_run`), zones and start actions, growth and weather, passages, occupancy, vision and Ollama, notifications, entities and services, troubleshooting by blocker reason. Both notices appear here too.
+- [x] Ollama model suggestions, listing only models that were actually tested. If none were, say so.
+- [x] Known limits: mowers that ignore the dock command while charging, and passages with slow polling.
+- [x] `mkdocs.yml`: final navigation.
+- [x] Release version in `manifest.json` (0.1.0, because nothing was tested on hardware), a changelog entry, and a check of `hacs.json` and the minimum HA version against the finished code.
+- [x] Final review of the spec, section by section, against the code. Report gaps rather than adding features.
 
 ### Checks
 
-- [ ] `mkdocs build --strict` passes.
-- [ ] Documented entity, service and blocker names match the code.
-- [ ] No tokens, IP addresses or real snapshots in the repo or its history.
-- [ ] Common checks pass from a clean checkout.
+- [x] `mkdocs build --strict` passes.
+- [x] Documented entity, service and blocker names match the code (`tests/test_docs.py`, which also compares the grass types, the versions and both notices).
+- [x] No tokens, IP addresses or real snapshots in the repo or its history.
+- [x] Common checks pass from a clean checkout.
 - [ ] **(manual)** HACS validation, Pages deployment and a test install through HACS, after the owner pushes and tags a release.
 
 ## Choices made in this plan
@@ -409,3 +409,5 @@ Small gaps in the spec, settled here so that each step makes the same choice:
 - **Dataset review** is a tab of the History page.
 - **Confirmation** is also asked for Mow Anyway, which skips the obstacle check. Turning `dry_run` off does not ask.
 - **Test Vision Now** is cancelled when the page is left, so that it does not hold up other checks.
+- **Version.** The first release is 0.1.0 and not 1.0.0, until it has worked on real hardware. The owner can change it before tagging; `tests/test_docs.py` keeps the four places that name it equal.
+- **Screenshot.** The documentation has one picture of the panel, made by the browser tests with example data. Pages that show camera pictures are left out, since the example data has none.

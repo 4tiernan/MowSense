@@ -34,5 +34,19 @@ validation:
   unrecognized_links: warn
 nav:
   - Home: index.md
-  - Specification: SPEC.md
-  - Build plan: PLAN.md
+  - Setup:
+      - Installation: installation.md
+      - First setup: first-setup.md
+      - Zones and schedule: zones.md
+      - Growth and weather: weather.md
+      - Passages: passages.md
+      - Occupancy: occupancy.md
+      - Obstacle checks: vision.md
+      - Notifications: notifications.md
+  - Reference:
+      - Entities and services: entities.md
+      - Why is it not mowing?: troubleshooting.md
+      - Known limits: limits.md
+  - Development:
+      - Specification: SPEC.md
+      - Build plan: PLAN.md
