@@ -1,6 +1,6 @@
 # MowSense v1 Specification
 
-Status: draft, awaiting approval. No code is written until it is approved.
+Status: Approved
 
 This document is the source of truth for v1 features, defaults and math. Items marked **[assumed]** were not decided in the interview; they are collected in [section 17](#17-open-assumptions).
 
