@@ -221,9 +221,9 @@ These are starting estimates, not measured values for a specific lawn. All are e
 | Tall fescue | 5 / 22 / 35 | 5.5 | 75 |
 | Fine fescue | 4 / 18 / 31 | 3.0 | 65 |
 | Cool-season mix | 4 / 20 / 33 | 4.5 | 65 |
-| Bermuda / couch | 12 / 31 / 42 | 5.0 | 30 |
+| Couch / Bermuda | 12 / 31 / 42 | 5.0 | 30 |
 | Zoysia | 12 / 30 / 41 | 2.5 | 40 |
-| St. Augustine / buffalo | 12 / 30 / 40 | 4.5 | 60 |
+| Buffalo / St Augustine | 12 / 30 / 40 | 4.5 | 60 |
 | Kikuyu | 9 / 27 / 39 | 7.0 | 45 |
 | Centipede | 13 / 30 / 40 | 2.0 | 45 |
 
@@ -713,6 +713,7 @@ Changes are tried in a real Home Assistant with simulated devices before they ar
 
 - The compiled Lit bundle is **committed** under `custom_components/mowsense/frontend/`. The Marketplace installs from a release or from `main` therefore always includes a working panel.
 - `hacs.json` does not use `zip_release`.
+- When CI passes on `main`, GitHub Actions publishes the version in `manifest.json` as a release, with its part of `CHANGELOG.md`, unless it already exists. The Marketplace shows these version numbers, and offers an update only when there is a new one.
 - CI rebuilds the bundle from the lockfile and fails if it differs from the committed files.
 - The panel JS URL includes a hash of the bundle's contents (`?v=<hash>`), so browsers load the new version after an update.
 

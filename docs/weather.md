@@ -11,9 +11,9 @@ Each zone starts with values for its grass type. They are estimates, not measure
 | Tall fescue | 5 / 22 / 35 | 5.5 | 75 |
 | Fine fescue | 4 / 18 / 31 | 3.0 | 65 |
 | Cool-season mix | 4 / 20 / 33 | 4.5 | 65 |
-| Bermuda / couch | 12 / 31 / 42 | 5.0 | 30 |
+| Couch / Bermuda | 12 / 31 / 42 | 5.0 | 30 |
 | Zoysia | 12 / 30 / 41 | 2.5 | 40 |
-| St. Augustine / buffalo | 12 / 30 / 40 | 4.5 | 60 |
+| Buffalo / St Augustine | 12 / 30 / 40 | 4.5 | 60 |
 | Kikuyu | 9 / 27 / 39 | 7.0 | 45 |
 | Centipede | 13 / 30 / 40 | 2.0 | 45 |
 

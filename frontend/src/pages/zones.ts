@@ -11,9 +11,9 @@ const PRESETS: [string, string][] = [
   ["tall_fescue", "Tall fescue"],
   ["fine_fescue", "Fine fescue"],
   ["cool_season_mix", "Cool-season mix"],
-  ["bermuda", "Bermuda / couch"],
+  ["bermuda", "Couch / Bermuda"],
   ["zoysia", "Zoysia"],
-  ["st_augustine", "St. Augustine / buffalo"],
+  ["st_augustine", "Buffalo / St Augustine"],
   ["kikuyu", "Kikuyu"],
   ["centipede", "Centipede"],
 ];

@@ -587,7 +587,7 @@ ${" ".repeat(e.indent*i)}`}function fa(e,i,t,n,r,s){return{node:i,parent:t,level
     ${i.filter(Boolean).length>1?d`<div class="row">
           <button type="button" @click=${t}>Use the first day's times for all days</button>
         </div>`:h}
-  </div>`}var lr=[["kentucky_bluegrass","Kentucky bluegrass"],["perennial_ryegrass","Perennial ryegrass"],["tall_fescue","Tall fescue"],["fine_fescue","Fine fescue"],["cool_season_mix","Cool-season mix"],["bermuda","Bermuda / couch"],["zoysia","Zoysia"],["st_augustine","St. Augustine / buffalo"],["kikuyu","Kikuyu"],["centipede","Centipede"]],Ca=[["full_sun","Full sun"],["part_shade","Part shade"],["shade","Shade"]],Na=`# A script that mows this zone:
+  </div>`}var lr=[["kentucky_bluegrass","Kentucky bluegrass"],["perennial_ryegrass","Perennial ryegrass"],["tall_fescue","Tall fescue"],["fine_fescue","Fine fescue"],["cool_season_mix","Cool-season mix"],["bermuda","Couch / Bermuda"],["zoysia","Zoysia"],["st_augustine","Buffalo / St Augustine"],["kikuyu","Kikuyu"],["centipede","Centipede"]],Ca=[["full_sun","Full sun"],["part_shade","Part shade"],["shade","Shade"]],Na=`# A script that mows this zone:
 - action: script.mow_front_lawn
 
 # Or choose the zone, then start the mower:

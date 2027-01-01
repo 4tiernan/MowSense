@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (not released yet)
+## 0.1.0 (2027-01-02)
 
 First version. It has not been tested on real hardware; see [known limits](https://4tiernan.github.io/MowSense/limits/).
 

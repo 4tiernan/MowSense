@@ -1,0 +1,41 @@
+name: Release
+
+# Publishes the version in manifest.json, unless it is published already. Without
+# releases, the Marketplace shows commit hashes instead of version numbers.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          version=$(jq -er .version custom_components/mowsense/manifest.json)
+          found=$(gh release list --limit 1000 --json tagName \
+            --jq "any(.[]; .tagName == \"v$version\")")
+          if [ "$found" = true ]; then
+            echo "v$version is already released."
+            exit 0
+          fi
+          # The part of the changelog about this version.
+          awk -v v="$version" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+          gh release create "v$version" --target "$SHA" --title "MowSense $version" \
+            --notes-file notes.md
