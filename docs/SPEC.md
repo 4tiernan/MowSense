@@ -670,6 +670,45 @@ Every WebSocket and HTTP endpoint that runs Test Vision Now, or that changes sna
 
 Docs state clearly that the project was vibe-coded with Claude Code, and repeat the AI safety note above.
 
+### Local test instance
+
+Changes are tried in a real Home Assistant with simulated devices before they are merged into `main`. It runs in WSL on the development PC and reads MowSense directly from the repo, so nothing is installed or copied after a change.
+
+**Set it up once (Windows)**
+
+1. Install WSL with a distribution named `Ubuntu`, or set `MOWSENSE_WSL_DISTRO` to the name of yours. Install Node.js 22.12 or newer on Windows.
+2. From the repo folder in PowerShell, install the development tools: `wsl -d Ubuntu -- bash scripts/check.sh setup`.
+3. Run `scripts\dev.cmd`. It builds the panel, installs Home Assistant the first time, and starts it.
+4. Open <http://localhost:8123> and create an account. It exists only in this instance.
+5. Add MowSense under **Settings > Devices & services > Add integration**, with **Sim mower** as the mower and **Sim weather** as the weather entity.
+6. Add a zone, and choose **Sim mow front** or **Sim mow back** as the button of its start action.
+
+**Use it**
+
+| Command | Effect |
+|---|---|
+| `scripts\dev.cmd` | Rebuilds the panel and starts Home Assistant, replacing the one that is running. Run it after every change |
+| Ctrl+C | Stops it |
+| `scripts\dev.cmd reset` | Stops it and deletes its account, settings and history, to test the first setup again |
+
+**Simulated devices** (`dev/mowsense_sim`)
+
+| Device | Behaviour |
+|---|---|
+| Mower | Goes home after 10 minutes, or at 20% battery. The battery charges in the dock |
+| Zone buttons | Start the mower in the front or back zone. A sensor shows which one |
+| Gate | Takes 10 seconds to move and has an open contact |
+| Camera | Draws a lawn, with a ball on it while **Sim toy on the lawn** is on |
+| Occupancy sensor | On while **Sim people in the yard** is on |
+| Weather | Mild and sunny with an hourly forecast, or rain while **Sim rain** is on |
+
+**Rules**
+
+- It uses the Home Assistant version that the tests are pinned to.
+- The real mower is never added to it, so that two copies of MowSense cannot control the same mower.
+- Its data stays in `~/.mowsense-dev` inside WSL, outside the repo. `dev/` and the scripts are not part of the integration.
+- It does not replace the check on real hardware.
+
 ### Frontend packaging
 
 - The compiled Lit bundle is **committed** under `custom_components/mowsense/frontend/`. The Marketplace installs from a release or from `main` therefore always includes a working panel.
