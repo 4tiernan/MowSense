@@ -93,6 +93,18 @@ def annotate(image: Image.Image, region: Region) -> Image.Image:
     )
 
 
+def preview(data: bytes, polygon: Sequence[Point]) -> tuple[bytes, tuple[int, int]]:
+    """Return a frame as JPEG, masked if there is a polygon, and its original size."""
+    image = open_frame(data).image
+    size = image.size
+    if polygon:
+        image = annotate(image, make_region(polygon, size))
+    image.thumbnail((MAX_WIDTH, MAX_WIDTH))
+    output = BytesIO()
+    image.save(output, "JPEG", quality=JPEG_QUALITY)
+    return output.getvalue(), size
+
+
 def stitch(current: Image.Image, reference: Image.Image | None) -> bytes:
     """Put the clean reference and the current frame side by side, with labels."""
     panels = [(CURRENT_LABEL, current)]

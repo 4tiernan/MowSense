@@ -82,7 +82,7 @@ class AlertDesk:
                 item for item in self._state.alerts if item.created_at >= oldest
             ]
 
-    def _may_start(self, alert: Alert) -> bool:
+    def may_start(self, alert: Alert) -> bool:
         """Return whether the alert may still start a mow.
 
         Not after 2 hours or a newer check of the zone, and an alert of a dry run
@@ -142,7 +142,7 @@ class AlertDesk:
     async def _async_mow(
         self, alert: Alert, origin: str
     ) -> tuple[AlertReply, list[str]]:
-        if not self._may_start(alert):
+        if not self.may_start(alert):
             return AlertReply.EXPIRED, []
         result = await self._coordinator.async_request_start(
             alert.zone_id, StartType.FORCE_BYPASS_ALL, origin
@@ -166,7 +166,7 @@ class AlertDesk:
         except (VisionError, OSError) as err:
             _LOGGER.warning("Could not save a clean picture: %s", type(err).__name__)
             return AlertReply.NOT_SAVED, []
-        if not self._may_start(alert):  # checked after saving, which takes time
+        if not self.may_start(alert):  # checked after saving, which takes time
             return AlertReply.CLEAN_SAVED, []
         result = await self._coordinator.async_accept_clean(
             alert.zone_id, alert.created_at, origin

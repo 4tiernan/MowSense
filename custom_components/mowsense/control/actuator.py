@@ -8,6 +8,7 @@ before the call, without waiting in between, so a change cannot slip through.
 import asyncio
 import logging
 from collections.abc import Callable, Coroutine
+from copy import deepcopy
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Final
@@ -263,9 +264,7 @@ class Actuator:
         return _SENT
 
     async def _async_create_script(self, kind: CommandKind, action: Action) -> Script:
-        sequence = await async_validate_actions_config(
-            self._hass, cv.SCRIPT_SCHEMA(action)
-        )
+        sequence = await async_validate_action(self._hass, action)
         return Script(self._hass, sequence, f"MowSense {kind.value}", DOMAIN)
 
     async def _async_run_script(self, script: Script, command: Command) -> None:
@@ -316,6 +315,13 @@ class Actuator:
 
 def _cover(command: Command) -> str | None:
     return command.passage.cover_entity_id if command.passage else None
+
+
+async def async_validate_action(hass: HomeAssistant, action: Action) -> Action:
+    """Return the action as Home Assistant runs it. Raises if it cannot."""
+    return await async_validate_actions_config(
+        hass, cv.SCRIPT_SCHEMA(deepcopy(action))
+    )
 
 
 def _custom_action(command: Command) -> Action | None:

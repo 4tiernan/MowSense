@@ -911,6 +911,11 @@ class MowSenseCoordinator:
             data=data,
         )
 
+    def session_changed(self) -> None:
+        """Tell listeners soon, when the session is done with the change."""
+        if self._running:
+            self.hass.loop.call_soon(self._notify_listeners)
+
     def session_ended(self) -> None:
         """Look for the next zone."""
         if self._running:

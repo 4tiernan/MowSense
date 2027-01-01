@@ -53,6 +53,7 @@ Correct these commands here and in `CLAUDE.md` if they change.
 | Lint | `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash scripts/check.sh lint` (runs `ruff check .`) |
 | Docs | `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash scripts/check.sh docs` (runs `mkdocs build --strict`) |
 | Frontend | `export npm_config_cache="$PWD/.tools/npm-cache"`, `npm --prefix frontend ci`, then `npm --prefix frontend run typecheck` and `npm --prefix frontend run build` |
+| Panel | After a build: `npm --prefix frontend test`, and `timeout -k 5 170 npm --prefix frontend run test:browser` (about 30 s). The second needs Chrome or Edge, uses `CHROME_PATH` if it is set, and never downloads one. `SCREENSHOTS=<folder>` keeps pictures of every page |
 | Bundle is current | `git diff --exit-code -- custom_components/mowsense/frontend` after a build |
 
 #### Time limits
@@ -102,15 +103,16 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 | `coordinator.py` | Step 2, extended in 3 | `MowSenseCoordinator`: evaluation, debounce and a per-zone `ZoneSnapshot` (in `snapshots`) for entities and the panel; `async_add_listener` reports each evaluation. `next_in_line` and `vision_check_due` tell step 3 what to check or start. `_vision_passed_at` holds passed vision checks. It applies vision results and the failure policy, starts scheduled mows, and holds the command facade below |
 | Command facade | Step 3 | Coordinator methods used by entities, services, notification taps and the panel alike: `async_request_start(zone_id, start_type, origin) -> StartResult` (`accepted`, `blockers`, `warnings`), `async_skip_today`, `async_reset_growth`, `async_record_full_mow`, `async_log_product`, `async_clear_product`, `async_resume_session`, `async_assign_manual_mow`, `async_set_switch(SwitchName, on, zone_id)`, `async_test_passage(passage_id, open_it=...)`. `async_mark_clean_reference` and `async_test_vision(zone_id, on_state=None) -> CheckRun` raise a translated `HomeAssistantError`; `on_state` hears `queued` and `running`, and `CheckRun.stitched` is the image. `async_accept_clean` is for `AlertDesk`. `async_resume_session(prompt=None)` takes the ID of the question that is answered. Unknown targets raise `ServiceValidationError` with a translated message |
 | `control/session.py` | Step 3 | `SessionManager`, in `coordinator.sessions`. The session is `state.data.session`; its record holds everything a restart needs. Only the facade and the coordinator call it |
-| `control/actuator.py` | Step 3 | `async_execute(command, *, session_id=None, allow_during_dry_run_drain=False, guard=None) -> ActuationResult` (`SENT`, `SIMULATED`, `REFUSED`, `FAILED`). `command` has a kind (`START`, `DOCK`, `PAUSE`, `RESUME`, `GO_TO`, `OPEN_PASSAGE`, `CLOSE_PASSAGE`) and a target. `guard` is asked last, right before the call. `SENT` means that the call was made, not that it worked. Nothing else calls a mower, cover or custom action |
+| `control/actuator.py` | Step 3 | `async_execute(command, *, session_id=None, allow_during_dry_run_drain=False, guard=None) -> ActuationResult` (`SENT`, `SIMULATED`, `REFUSED`, `FAILED`). `command` has a kind (`START`, `DOCK`, `PAUSE`, `RESUME`, `GO_TO`, `OPEN_PASSAGE`, `CLOSE_PASSAGE`) and a target. `guard` is asked last, right before the call. `SENT` means that the call was made, not that it worked. Nothing else calls a mower, cover or custom action. `async_validate_action` checks a custom action, also for the panel |
 | `VisionGate` in `vision/__init__.py` | Step 3 defines, step 5 implements | `async_check(zone_id, start_type) -> VisionOutcome`, which always returns. The status is `CLEAR`, `OBSTACLE`, `FAILED` or `LOW_LIGHT`, and the coordinator applies the day flags, the failure policy and waiting for light |
 | `VisionProvider` in `vision/__init__.py` | Step 5 | Exactly as in §12. Raises `VisionError` with a stable `code` if there is no valid answer. Only `vision/checker.py` calls it. `vision/ollama.py` also has `async_list_models(hass, url)` for the panel |
 | `VisionChecker` in `vision/checker.py` (added) | Step 5 | `coordinator.checker`. Implements `VisionGate`, tests and clean captures, and holds the image stores `snapshots`, `references` and `dataset`. Their shared base is `vision/images.py` (added): `records(zone_id)`, `get(id)`, `async_read(record)`, `async_delete(ids)`. `references.async_pin` pins, `dataset.async_add` takes feedback, and `has_same_aspect` in `references.py` finds mismatched references |
 | `AlertDesk` in `alerts.py` (added) | Step 5 | `coordinator.alerts`. `async_use(alert_id, AlertAction, origin) -> AlertReply` is what each alert button does, on a phone and in the panel. It also handles taps on the Resume and zone buttons |
 | `delays.py` (added) | Step 5 | `DelayWatcher`: delayed and skipped mows, and the sensor alert |
 | `EventSink` in `notify.py` | Step 3 defines, step 5 implements | `async_emit(MowSenseEvent)` with type, code, zone, urgency, `simulated` and data. Types match the routes in `NotificationSettings`, plus `RESUME_PROMPT` for the Resume button. `Notifier` logs each event and sends it in the background, so a mow never waits for a phone |
-| `http.py` | Step 5, extended in 6 | Step 5: `/api/mowsense/snapshot/<id>` and `async_sign_snapshot`. Step 6: static bundle and panel registration |
-| `websocket_api.py` | Step 6 | The whole panel API (listed in step 6). It calls the facade and `ConfigStore` and holds no business logic |
+| `http.py` | Step 5, extended in 6 | Step 5: `/api/mowsense/snapshot/<id>` and `async_sign_snapshot`. Step 6: the same for `reference/<id>` and `dataset/<id>`, static bundle and panel registration |
+| `settings.py` (added) | Step 6 | Pure functions that the panel's commands pass to `ConfigStore.async_update`: save, delete and reorder zones, passages and rules, and change the other settings. Only the fields that are sent change |
+| `websocket_api.py` | Step 6 | The whole panel API (listed in step 6). It calls the facade and `ConfigStore` and holds no business logic. `subscribe` sends an `overview` after each change, and `config_changed` when the panel should ask for the settings again. `SnapshotMeta.feedback` records what a person said about a picture |
 
 ## Step 1: Scaffold, CI, storage and models
 
@@ -277,33 +279,35 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 
 ### Deliverables
 
-- [ ] `websocket_api.py`, with every command under `mowsense/`. Reading is open to signed-in users; everything else checks for an admin on the server.
+- [x] `websocket_api.py`, with every command under `mowsense/`. Reading is open to signed-in users; everything else checks for an admin on the server.
 
     | Group | Commands |
     |---|---|
     | Read | `subscribe`, `config/get`, `history/list`, `references/list`, `dataset/list` |
     | Settings (admin) | `config/update`, `zone/save`, `zone/delete`, `zone/reorder`, `passage/save`, `passage/delete`, `occupancy/save`, `occupancy/delete`, `ollama/models` |
-    | Control (admin) | `zone/action`, `switch/set`, `alert/action`, `passage/test` |
+    | Control (admin) | `zone/action`, `session/resume`, `switch/set`, `alert/action`, `passage/test` |
     | Vision (admin) | `vision/test`, `polygon/preview`, `references/capture`, `references/pin`, `references/delete`, `history/feedback`, `dataset/delete` |
 
-- [ ] `http.py`: static bundle with a content hash in its URL, and sidebar registration for all users.
-- [ ] `frontend/src/`: app shell, typed API client, unit conversion and one module for each of the eight §15 pages.
-- [ ] Overview, Zones, Schedule and Occupancy pages, including start action editing and the partial-run hint.
-- [ ] Camera page: polygon editor, mask preview, references, Test Vision Now with `queued` and `running`.
-- [ ] Passages, History and Settings pages, including feedback buttons and alert actions.
-- [ ] Every GUI warning the spec asks for: Just Mow gates, winter interval, growth target, recharge and manual docks, charging settings, mower-unavailable option, too few references, mismatched references.
-- [ ] Confirmation for Just Mow and Bypass All Checks; controls hidden or disabled for non-admins.
-- [ ] Rebuilt bundle committed.
+- [x] `http.py`: static bundle with a content hash in its URL, and sidebar registration for all users.
+- [x] `frontend/src/`: app shell, typed API client, unit conversion and one module for each of the eight §15 pages.
+- [x] Overview, Zones, Schedule and Occupancy pages, including start action editing and the partial-run hint.
+- [x] Camera page: polygon editor, mask preview, references, Test Vision Now with `queued` and `running`.
+- [x] Passages, History and Settings pages, including feedback buttons and alert actions.
+- [x] Every GUI warning the spec asks for: Just Mow gates, winter interval, growth target, recharge and manual docks, charging settings, mower-unavailable option, too few references, mismatched references.
+- [x] Confirmation for Just Mow and Bypass All Checks; controls hidden or disabled for non-admins.
+- [x] Rebuilt bundle committed.
 
 ### Checks
 
-- [ ] Each WebSocket command: success, invalid input, and refusal for a non-admin where required.
-- [ ] Each HTTP endpoint: access rules for anonymous, signed-in and signed requests.
-- [ ] Invalid turf values and polygons are rejected by the API, not only the UI.
-- [ ] The panel URL hash changes when the bundle changes.
-- [ ] The passage test obeys `dry_run`.
-- [ ] Frontend type check and build pass, and the committed bundle matches.
-- [ ] Common checks pass.
+- [x] Each WebSocket command: success, invalid input, and refusal for a non-admin where required.
+- [x] Each HTTP endpoint: access rules for anonymous, signed-in and signed requests.
+- [x] Invalid turf values and polygons are rejected by the API, not only the UI.
+- [x] The panel URL hash changes when the bundle changes.
+- [x] The passage test obeys `dry_run`.
+- [x] Frontend type check and build pass, and the committed bundle matches.
+- [x] Unit tests of the panel's logic (units, polygons, week plan, drafts), and the built bundle in an installed Chrome with Home Assistant mocked: every page at 1280 and 390 px, light, dark, as a normal user and without zones, with no console errors and nothing wider than the page; plus drawing, saving, confirmations and alerts.
+- [x] The mocked answers have the fields of the real API (`test_browser_tests_use_real_answers`).
+- [x] Common checks pass.
 - [ ] **(manual)** Walk through all eight pages in a real HA instance as an admin and as a normal user, on desktop and mobile.
 
 **Deferred:** user documentation and screenshots (step 7).
@@ -394,3 +398,14 @@ Small gaps in the spec, settled here so that each step makes the same choice:
 - **Notification texts** are in English, in `notify.py`. Signed image links last 24 h. Android shows only the first 3 zone buttons of "Which zone?", and iOS 10.
 - **Test service.** `test_vision` can return its result as response data. A test keeps no image.
 - **Deletions.** Snapshots and references are marked before deletion in the same way as dataset items. Images are tidied at startup and hourly. References and images of a deleted zone stay until they expire or MowSense is removed.
+- **Actions in the panel** are edited as YAML text, and Home Assistant validates them on saving. Its own action editor is not a public interface for custom panels.
+- **Panel controls** are plain HTML inputs in the theme's colours, since Home Assistant loads its own components only when one of its pages needs them. The panel is in English.
+- **The sidebar entry** exists while MowSense is loaded. If the bundle is missing, MowSense logs an error and keeps working without the panel.
+- **What normal users see.** All pages, with the controls disabled or hidden. The Ollama address is shown without a user name or password. Signed-in users can open reference and dataset images, like snapshots.
+- **Resume in the panel.** A mow that waits for a person gets a Resume button on the Overview, so `session/resume` was added to the commands.
+- **Deleting a zone** also deletes the occupancy rules and blockouts that were only about it, because an empty list must not turn into "every zone". A passage that is on a zone's route cannot be deleted.
+- **Alerts on the Overview** are the latest unanswered one of each zone, for the rest of the day and at least 2 h.
+- **Feedback.** Each picture takes one answer, which confirms the result. Mark as Clean is offered in History only while its alert is unused. The spec has no button for an obstacle that the model missed, so there is none.
+- **Dataset review** is a tab of the History page.
+- **Confirmation** is also asked for Mow Anyway, which skips the obstacle check. Turning `dry_run` off does not ask.
+- **Test Vision Now** is cancelled when the page is left, so that it does not hold up other checks.

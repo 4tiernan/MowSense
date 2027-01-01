@@ -1,0 +1,414 @@
+{
+  "config/get": {
+    "config": {
+      "switches": { "dry_run": true, "master_enable": true, "vacation_pause": false },
+      "mowers": [
+        {
+          "id": "mower",
+          "entity_id": "lawn_mower.robot",
+          "battery_entity_id": null,
+          "recharge_threshold": 30.0,
+          "start_confirm_timeout_s": 120,
+          "current_zone_entity_id": null,
+          "current_zone_template": null,
+          "dock_action": [],
+          "pause_action": [],
+          "resume_action": [],
+          "go_to_actions": [{ "id": "shed", "name": "Shed", "action": [{ "action": "script.go" }] }]
+        }
+      ],
+      "zones": [
+        {
+          "id": "front",
+          "name": "Front lawn",
+          "mower_id": "mower",
+          "created_at": "2026-06-01T08:00:00+10:00",
+          "order": 0,
+          "auto_mow": true,
+          "turf": {
+            "preset": "cool_season_mix",
+            "t_base": 4.0,
+            "t_opt": 20.0,
+            "t_max": 33.0,
+            "peak_mm_per_day": 4.5,
+            "target_cut_height_mm": 65.0,
+            "growth_target_mm": 40.0,
+            "exposure": "full_sun",
+            "irrigated": false
+          },
+          "windows": [
+            { "start": "10:00:00", "latest_start": "15:00:00" },
+            { "start": "10:00:00", "latest_start": "15:00:00" },
+            { "start": "10:00:00", "latest_start": "15:00:00" },
+            { "start": "10:00:00", "latest_start": "15:00:00" },
+            { "start": "10:00:00", "latest_start": "15:00:00" },
+            { "start": "09:30:00", "latest_start": "12:00:00" },
+            null
+          ],
+          "min_interval_days": 2,
+          "max_interval_days": 14,
+          "growth_scale": 1.0,
+          "drying_scale": 1.0,
+          "typical_duration_min": 60.0,
+          "start_action": [{ "action": "script.mow", "data": { "zone": "{{ zone_id }}" } }],
+          "camera_entity_id": "camera.front",
+          "polygon": [[0.25, 0.25], [0.75, 0.25], [0.75, 0.75], [0.25, 0.75]],
+          "vision": {
+            "failure_policy": "fail_closed",
+            "confidence_threshold": 0.7,
+            "min_sun_elevation": 5.0,
+            "min_brightness": 40.0
+          },
+          "passage_ids": ["gate"]
+        },
+        {
+          "id": "back",
+          "name": "Back lawn behind the very long garden shed",
+          "mower_id": "mower",
+          "created_at": "2026-06-01T08:00:00+10:00",
+          "order": 1,
+          "auto_mow": false,
+          "turf": {
+            "preset": "kikuyu",
+            "t_base": 9.0,
+            "t_opt": 27.0,
+            "t_max": 39.0,
+            "peak_mm_per_day": 7.0,
+            "target_cut_height_mm": 45.0,
+            "growth_target_mm": null,
+            "exposure": "shade",
+            "irrigated": true
+          },
+          "windows": [null, null, null, null, null, null, null],
+          "min_interval_days": 2,
+          "max_interval_days": 0,
+          "growth_scale": 1.0,
+          "drying_scale": 1.0,
+          "typical_duration_min": 30.0,
+          "start_action": [],
+          "camera_entity_id": null,
+          "polygon": [],
+          "vision": {
+            "failure_policy": "fail_closed",
+            "confidence_threshold": 0.7,
+            "min_sun_elevation": 5.0,
+            "min_brightness": 40.0
+          },
+          "passage_ids": []
+        }
+      ],
+      "passages": [
+        {
+          "id": "gate",
+          "name": "Side gate",
+          "cover_entity_id": "cover.gate",
+          "contact_entity_id": "binary_sensor.gate",
+          "contact_inverted": false,
+          "mower_passed_entity_id": null,
+          "open_timeout_s": 60,
+          "transit_close_delay_s": 300,
+          "docked_close_delay_s": 120,
+          "charging": "keep_open",
+          "pre_open_battery": 80.0,
+          "open_when_unavailable": false
+        }
+      ],
+      "occupancy_rules": [
+        {
+          "id": "kids",
+          "name": "Kids",
+          "sensor_entity_ids": ["binary_sensor.yard"],
+          "zone_ids": ["front"],
+          "action": "go_to",
+          "go_to_action_id": "shed",
+          "on_clear": "auto_resume",
+          "clear_delay_min": 10.0,
+          "max_pause_min": 30.0
+        }
+      ],
+      "quiet_hours": { "start": "18:00:00", "end": "08:00:00" },
+      "blockouts": [
+        {
+          "id": "party",
+          "name": "Party",
+          "weekdays": [5],
+          "start": "22:00:00",
+          "end": "02:00:00",
+          "zone_ids": null
+        }
+      ],
+      "weather": {
+        "source": "ha_entity",
+        "entity_id": "weather.home",
+        "overrides": {
+          "temperature": null,
+          "humidity": null,
+          "wind": null,
+          "solar": null,
+          "rainfall": null,
+          "rain_state": null
+        },
+        "wetness_limit": 40.0,
+        "rain_probability_limit": 60.0,
+        "rain_amount_limit_mm": 1.0,
+        "frost_limit_c": 2.0
+      },
+      "ollama": { "url": "http://ollama.local:11434", "model": "some-model" },
+      "notifications": {
+        "vision_problem": { "persistent": true, "mobile_services": ["notify.mobile_app_phone"] },
+        "mower_passage_problem": { "persistent": true, "mobile_services": [] },
+        "which_zone": { "persistent": true, "mobile_services": [] },
+        "started_finished": { "persistent": false, "mobile_services": [] },
+        "delayed_skipped": { "persistent": false, "mobile_services": [] },
+        "sensor_problem": { "persistent": true, "mobile_services": [] }
+      },
+      "retention": { "history_days": 30, "dataset_max_mb": 1024 }
+    },
+    "presets": {
+      "cool_season_mix": {
+        "t_base": 4, "t_opt": 20, "t_max": 33, "peak_mm_per_day": 4.5, "target_cut_height_mm": 65
+      },
+      "kikuyu": {
+        "t_base": 9, "t_opt": 27, "t_max": 39, "peak_mm_per_day": 7.0, "target_cut_height_mm": 45
+      }
+    },
+    "growth_target_ratio": 0.3,
+    "growth_warning_ratio": 0.5
+  },
+  "subscribe": {
+    "overview": {
+      "switches": { "dry_run": true, "master_enable": true, "vacation_pause": false },
+      "mower_state": "paused",
+      "session": {
+        "id": "session",
+        "zone_id": "front",
+        "start_type": "force_bypass_all",
+        "phase": "paused",
+        "simulated": true,
+        "started_at": "2026-06-03T00:10:00+00:00",
+        "on_hold": true
+      },
+      "unassigned_runs": [{ "id": "run", "ended_at": "2026-06-02T04:00:00+00:00", "minutes": 42 }],
+      "alerts": [
+        {
+          "id": "alert",
+          "zone_id": "front",
+          "created_at": "2026-06-03T00:00:00+00:00",
+          "simulated": true,
+          "can_start": true,
+          "snapshot": {
+            "id": "snap2",
+            "zone_id": "front",
+            "at": "2026-06-03T00:00:00+00:00",
+            "clear": false,
+            "confidence": 0.91,
+            "objects": ["garden hose"],
+            "reasoning": "A hose lies on the grass.",
+            "model": "some-model",
+            "feedback": null
+          }
+        }
+      ],
+      "zones": {
+        "front": {
+          "blockers": ["obstacle_blocked_today", "growth_below_target", "wet_lawn"],
+          "next_mow": "2026-06-04T00:00:00+00:00",
+          "growth_mm": 12.4,
+          "simulated_growth_mm": 3.1,
+          "growth_target_mm": 40.0,
+          "wetness": 52,
+          "weather_fallbacks": { "temperature": "unavailable" },
+          "last_mow": "2026-05-28T02:00:00+00:00",
+          "last_run": { "ended_at": "2026-05-28T02:00:00+00:00", "minutes": 25, "full": false },
+          "partial_runs": 3,
+          "typical_duration_min": 58.5,
+          "measured_duration": true,
+          "product_until": "2026-06-05T00:00:00+00:00",
+          "skipped_today": false,
+          "obstacle_check_enabled": true,
+          "obstacle_check": {
+            "checked_at": "2026-06-03T00:00:00+00:00",
+            "obstacle": true,
+            "confidence": 0.91,
+            "objects": ["garden hose"],
+            "reasoning": "A hose lies on the grass.",
+            "model": "some-model"
+          },
+          "references": 1
+        },
+        "back": {
+          "blockers": [],
+          "next_mow": null,
+          "growth_mm": 15.0,
+          "simulated_growth_mm": null,
+          "growth_target_mm": 13.5,
+          "wetness": 0,
+          "weather_fallbacks": {},
+          "last_mow": null,
+          "last_run": null,
+          "partial_runs": 0,
+          "typical_duration_min": 30.0,
+          "measured_duration": false,
+          "product_until": null,
+          "skipped_today": true,
+          "obstacle_check_enabled": false,
+          "obstacle_check": null,
+          "references": 0
+        }
+      }
+    }
+  },
+  "history/list snapshots": {
+    "items": [
+      {
+        "id": "snap2",
+        "zone_id": "front",
+        "at": "2026-06-03T00:00:00+00:00",
+        "clear": false,
+        "confidence": 0.91,
+        "objects": ["garden hose"],
+        "reasoning": "A hose lies on the grass.",
+        "model": "some-model",
+        "feedback": null,
+        "alert": {
+          "id": "alert",
+          "zone_id": "front",
+          "created_at": "2026-06-03T00:00:00+00:00",
+          "simulated": true,
+          "can_start": true
+        }
+      },
+      {
+        "id": "snap1",
+        "zone_id": "front",
+        "at": "2026-06-02T00:00:00+00:00",
+        "clear": true,
+        "confidence": 0.97,
+        "objects": [],
+        "reasoning": "Only grass.",
+        "model": "some-model",
+        "feedback": null,
+        "alert": null
+      }
+    ],
+    "more": true
+  },
+  "history/list log": {
+    "items": [
+      {
+        "id": "e5",
+        "at": "2026-06-03T00:10:00+00:00",
+        "kind": "event",
+        "code": "vision_obstacle",
+        "zone_id": "front",
+        "session_id": null,
+        "simulated": true,
+        "data": {
+          "status": "obstacle",
+          "confidence": 0.91,
+          "objects": ["garden hose"],
+          "provider": "ollama",
+          "model": "some-model",
+          "latency_ms": 2400.0,
+          "snapshot_id": "snap2",
+          "passed": false,
+          "alert_id": "alert",
+          "buttons": true,
+          "type": "vision_problem",
+          "urgent": false
+        }
+      },
+      {
+        "id": "e4",
+        "at": "2026-06-03T00:09:00+00:00",
+        "kind": "session",
+        "code": "waiting_docked",
+        "zone_id": "front",
+        "session_id": "session",
+        "simulated": true,
+        "data": {}
+      },
+      {
+        "id": "e3",
+        "at": "2026-06-03T00:08:00+00:00",
+        "kind": "command",
+        "code": "open_passage",
+        "zone_id": "front",
+        "session_id": "session",
+        "simulated": true,
+        "data": { "result": "simulated", "reason": "scheduled", "passage_id": "gate" }
+      },
+      {
+        "id": "e2",
+        "at": "2026-06-03T00:07:00+00:00",
+        "kind": "evaluation",
+        "code": "start_rejected",
+        "zone_id": "front",
+        "session_id": null,
+        "simulated": true,
+        "data": {
+          "start_type": "just_mow", "origin": "panel", "blockers": ["session_active"], "warnings": []
+        }
+      },
+      {
+        "id": "e1",
+        "at": "2026-06-03T00:06:00+00:00",
+        "kind": "evaluation",
+        "code": "wet_lawn",
+        "zone_id": "front",
+        "session_id": null,
+        "simulated": false,
+        "data": { "all": ["wet_lawn", "raining"] }
+      }
+    ],
+    "more": false
+  },
+  "references/list": [
+    {
+      "id": "ref1",
+      "at": "2026-06-01T02:00:00+00:00",
+      "width": 800,
+      "height": 800,
+      "pinned": true,
+      "mismatched": true
+    }
+  ],
+  "dataset/list": {
+    "items": [
+      {
+        "id": "item",
+        "zone_id": "front",
+        "at": "2026-06-01T02:00:00+00:00",
+        "category": "clean",
+        "size_bytes": 400000
+      }
+    ],
+    "more": false,
+    "total_bytes": 400000
+  },
+  "ollama/models": {
+    "models": [
+      { "name": "some-model", "vision": true },
+      { "name": "mystery-model", "vision": null },
+      { "name": "text-only", "vision": false }
+    ],
+    "error": null
+  },
+  "polygon/preview": { "image": "", "width": 1600, "height": 900 },
+  "vision/test": {
+    "state": "done",
+    "status": "obstacle",
+    "error": null,
+    "confidence": 0.91,
+    "objects": ["garden hose"],
+    "reasoning": "A hose lies on the grass.",
+    "model": "some-model",
+    "latency_ms": 2400.0,
+    "image": ""
+  },
+  "zone/action just_mow": { "accepted": true, "blockers": [], "warnings": [] },
+  "alert/action": { "reply": "alert_skipped" },
+  "session/resume": { "blocker": null },
+  "passage/test": { "result": "simulated" },
+  "history/feedback": { "category": "clean" }
+}

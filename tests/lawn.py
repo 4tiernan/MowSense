@@ -80,9 +80,11 @@ class FakeProvider:
         self.answer: VisionResult | Exception = answer()
         self.requests: list[VisionRequest] = []
         self.gate: asyncio.Event | None = None
+        self.asked = asyncio.Event()
 
     async def async_evaluate(self, request: VisionRequest) -> VisionResult:
         self.requests.append(request)
+        self.asked.set()
         if self.gate:
             await self.gate.wait()
         if isinstance(self.answer, Exception):

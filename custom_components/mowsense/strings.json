@@ -189,6 +189,18 @@
     },
     "image_not_saved": {
       "message": "The picture could not be saved."
+    },
+    "polygon_empty": {
+      "message": "The drawn area is too small for this camera."
+    },
+    "unknown_snapshot": {
+      "message": "This picture does not exist any more."
+    },
+    "no_result": {
+      "message": "This check gave no result to confirm."
+    },
+    "feedback_given": {
+      "message": "This picture was already judged."
     }
   },
   "issues": {

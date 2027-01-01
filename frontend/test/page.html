@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <style>
+      body {
+        margin: 0;
+        font-family: Roboto, sans-serif;
+        /* As in Home Assistant's default theme. */
+        --primary-color: #009ac7;
+        --primary-text-color: #141414;
+        --secondary-text-color: #5e5e5e;
+        --primary-background-color: #fafafa;
+        --secondary-background-color: #f0f0f0;
+        --card-background-color: #ffffff;
+        --divider-color: rgba(0, 0, 0, 0.12);
+        --error-color: #db4437;
+        --success-color: #43a047;
+        --warning-color: #ffa600;
+      }
+      body.dark {
+        --primary-text-color: #e1e1e1;
+        --secondary-text-color: #9b9b9b;
+        --primary-background-color: #111111;
+        --secondary-background-color: #282828;
+        --card-background-color: #1c1c1c;
+        --divider-color: rgba(225, 225, 225, 0.12);
+        --app-header-background-color: #101e24;
+        --app-header-text-color: #e1e1e1;
+      }
+    </style>
+  </head>
+  <body>
+    <script type="module" src="/mock.js"></script>
+  </body>
+</html>

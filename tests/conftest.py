@@ -1,29 +1,42 @@
 """Shared fixtures."""
 
 from collections.abc import AsyncGenerator, Generator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    mock_component,
+)
 
 from custom_components.mowsense.const import (
     CONF_MOWER_ENTITY_ID,
     CONF_OLLAMA_URL,
     CONF_WEATHER_ENTITY_ID,
     CONF_WEATHER_SOURCE,
+    DOMAIN,
 )
 from custom_components.mowsense.models import MowSenseConfig
 from custom_components.mowsense.weather.open_meteo import OpenMeteoProvider
 
+from .home import Home
+from .lawn import add_camera, fake_camera, fake_provider
 from .yard import Yard
 
 
 @pytest.fixture(autouse=True)
-def _custom_integrations(enable_custom_integrations: None) -> Generator[None]:
-    """Let Home Assistant load the integration from this repo."""
-    return
+def _custom_integrations(
+    hass: HomeAssistant, enable_custom_integrations: None
+) -> None:
+    """Let Home Assistant load the integration from this repo.
+
+    The frontend counts as set up, because its files are not installed for tests.
+    """
+    mock_component(hass, "frontend")
 
 
 @pytest.fixture
@@ -129,3 +142,30 @@ async def yard(
     await result.async_setup()
     yield result
     await result.async_close()
+
+
+@pytest.fixture
+async def home(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    media_root: Path,
+    config: MowSenseConfig,
+    freezer: Any,
+) -> AsyncGenerator[Home]:
+    await hass.config.async_set_time_zone("Australia/Sydney")
+    hass.config.latitude, hass.config.longitude = -34.0, 151.0
+    freezer.move_to(datetime(2026, 6, 3, 2, tzinfo=UTC))  # noon
+    add_camera(config.zones[0])
+    hass_storage["mowsense.config"] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": "mowsense.config",
+        "data": config.to_dict(),
+    }
+    entry = MockConfigEntry(domain=DOMAIN, title="MowSense", data={})
+    entry.add_to_hass(hass)
+    with fake_camera() as camera, fake_provider() as model:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        yield Home(hass, entry, model, camera)
+        await hass.config_entries.async_unload(entry.entry_id)

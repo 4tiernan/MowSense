@@ -1022,6 +1022,7 @@ class SnapshotMeta(Record):
     provider: str | None = None
     model: str | None = None
     latency_ms: float | None = _number(0, math.inf, None)
+    feedback: DatasetCategory | None = None  # what people said about the result
     deleting: bool = False  # set first, so an interrupted deletion can be finished
 
 

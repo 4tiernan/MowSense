@@ -4,9 +4,7 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant.components.weather import DOMAIN as WEATHER_DOMAIN
-from homeassistant.components.weather import WeatherEntityFeature
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
-from homeassistant.const import ATTR_SUPPORTED_FEATURES
 from homeassistant.helpers import selector
 
 from .const import (
@@ -18,6 +16,7 @@ from .const import (
     NAME,
 )
 from .models import WeatherSource, is_http_url
+from .weather.ha_entities import find_entity_problem
 
 USER_SCHEMA = vol.Schema(
     {
@@ -90,12 +89,8 @@ class MowSenseConfigFlow(ConfigFlow, domain=DOMAIN):
         errors = {}
         if user_input is not None:
             entity_id = user_input[CONF_WEATHER_ENTITY_ID]
-            state = self.hass.states.get(entity_id)
-            features = state.attributes.get(ATTR_SUPPORTED_FEATURES, 0) if state else 0
-            if state is None:
-                errors[CONF_WEATHER_ENTITY_ID] = "entity_not_found"
-            elif not features & WeatherEntityFeature.FORECAST_HOURLY:
-                errors[CONF_WEATHER_ENTITY_ID] = "no_hourly_forecast"
+            if problem := find_entity_problem(self.hass, entity_id):
+                errors[CONF_WEATHER_ENTITY_ID] = problem
             else:
                 self._data[CONF_WEATHER_ENTITY_ID] = entity_id
                 return self.async_create_entry(title=NAME, data=self._data)

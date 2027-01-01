@@ -4,7 +4,7 @@
   "after_dependencies": ["camera", "recorder", "weather"],
   "codeowners": ["@4tiernan"],
   "config_flow": true,
-  "dependencies": ["http"],
+  "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
   "documentation": "https://github.com/4tiernan/MowSense",
   "integration_type": "service",
   "iot_class": "calculated",

@@ -28,10 +28,11 @@ from .const import (
 )
 from .coordinator import MowSenseCoordinator
 from .devices import async_sync_devices
-from .http import SnapshotView
+from .http import IMAGE_VIEWS, async_register_bundle, async_register_panel
 from .models import MowSenseConfig, ValidationError
 from .services import async_setup_services
 from .store import ConfigStore, HistoryStore, StateStore
+from .websocket_api import async_announce_loaded, async_setup_commands
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [
@@ -71,9 +72,15 @@ def _initial_config(data: Mapping[str, Any]) -> MowSenseConfig:
 
 
 async def async_setup(hass: HomeAssistant, _config: ConfigType) -> bool:
-    """Register the services and URLs, which stay when the entry is not loaded."""
+    """Register the services, commands and URLs.
+
+    They stay when the entry is not loaded.
+    """
     async_setup_services(hass)
-    hass.http.register_view(SnapshotView())
+    async_setup_commands(hass)
+    for view in IMAGE_VIEWS:
+        hass.http.register_view(view())
+    await async_register_bundle(hass)
     return True
 
 
@@ -129,6 +136,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: MowSenseConfigEntry) -> 
     sync_devices(config.data)
     entry.async_on_unload(config.async_add_listener(sync_devices))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await async_register_panel(hass, entry)
+    async_announce_loaded(hass)
     return True
 
 

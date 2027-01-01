@@ -103,6 +103,9 @@ class StartRules(Protocol):
     async def async_check_vision(self, zone: Zone, start_type: StartType) -> bool:
         """Check for obstacles, apply the result and return whether it passed."""
 
+    def session_changed(self) -> None:
+        """Hear that the session moved on."""
+
     def session_ended(self) -> None:
         """React to the end of a session."""
 
@@ -410,6 +413,7 @@ class SessionManager:
             simulated=session.simulated,
             data=data,
         )
+        self._rules.session_changed()
 
     def _emit(
         self,

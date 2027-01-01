@@ -7,7 +7,9 @@ from datetime import datetime
 from statistics import fmean
 from typing import Any, Final
 
+from homeassistant.components.weather import WeatherEntityFeature
 from homeassistant.const import (
+    ATTR_SUPPORTED_FEATURES,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
     UnitOfPrecipitationDepth,
@@ -67,6 +69,16 @@ def _current_values(attributes: Mapping[str, Any]) -> dict[str, float | None]:
 
 def _is_known(state: State | None) -> bool:
     return state is not None and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+
+
+def find_entity_problem(hass: HomeAssistant, entity_id: str) -> str | None:
+    """Return why a weather entity cannot be used, as the name of a setup error."""
+    if (state := hass.states.get(entity_id)) is None:
+        return "entity_not_found"
+    features = state.attributes.get(ATTR_SUPPORTED_FEATURES, 0)
+    if not features & WeatherEntityFeature.FORECAST_HOURLY:
+        return "no_hourly_forecast"
+    return None
 
 
 class HaWeatherProvider:

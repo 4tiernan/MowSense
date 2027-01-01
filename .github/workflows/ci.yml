@@ -37,6 +37,9 @@ jobs:
         run: |
           git add --intent-to-add custom_components/mowsense/frontend
           git diff --exit-code -- custom_components/mowsense/frontend
+      - run: npm --prefix frontend test
+      - name: Panel in Chrome
+        run: npm --prefix frontend run test:browser
 
   hassfest:
     runs-on: ubuntu-latest

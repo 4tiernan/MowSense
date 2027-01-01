@@ -1,69 +1,28 @@
 """Access to evaluated images, the image entity and the test service."""
 
-from collections.abc import AsyncGenerator
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
-import pytest
+from homeassistant.components import frontend
+from homeassistant.components.http.auth import async_sign_path
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from homeassistant.setup import async_setup_component
 
 from custom_components.mowsense.const import DOMAIN
-from custom_components.mowsense.http import async_sign_snapshot
-from custom_components.mowsense.models import MowSenseConfig, StartType
+from custom_components.mowsense.http import (
+    BUNDLE,
+    async_sign_snapshot,
+    bundle_url,
+)
+from custom_components.mowsense.models import DatasetCategory
 
-from .lawn import HOSE, FakeProvider, add_camera, fake_camera, fake_provider
+from .home import Home
+from .lawn import HOSE, encode, picture
 
 IMAGE = "image.front_lawn_last_check"
-
-
-class Home:
-    """A loaded entry with a zone that is checked for obstacles."""
-
-    def __init__(
-        self, hass: HomeAssistant, entry: MockConfigEntry, model: FakeProvider
-    ) -> None:
-        self.hass, self.entry, self.model = hass, entry, model
-
-    @property
-    def coordinator(self) -> Any:
-        return self.entry.runtime_data.coordinator
-
-    async def check(self) -> str:
-        """Run a real check and return the ID of its picture."""
-        zone = self.coordinator.config.data.zones[0]
-        await self.coordinator.async_check_vision(zone, StartType.FORCE_BYPASS_WEATHER)
-        await self.hass.async_block_till_done()
-        return self.coordinator.checker.snapshots.records()[-1].id
-
-
-@pytest.fixture
-async def home(
-    hass: HomeAssistant,
-    hass_storage: dict[str, Any],
-    media_root: Path,
-    config: MowSenseConfig,
-    freezer: Any,
-) -> AsyncGenerator[Home]:
-    await hass.config.async_set_time_zone("Australia/Sydney")
-    hass.config.latitude, hass.config.longitude = -34.0, 151.0
-    freezer.move_to(datetime(2026, 6, 3, 2, tzinfo=UTC))  # noon
-    add_camera(config.zones[0])
-    hass_storage["mowsense.config"] = {
-        "version": 1,
-        "minor_version": 1,
-        "key": "mowsense.config",
-        "data": config.to_dict(),
-    }
-    entry = MockConfigEntry(domain=DOMAIN, title="MowSense", data={})
-    entry.add_to_hass(hass)
-    with fake_camera(), fake_provider() as model:
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done(wait_background_tasks=True)
-        yield Home(hass, entry, model)
-        await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_snapshot_access(
@@ -150,3 +109,81 @@ async def test_vision_service_responds(home: Home) -> None:
     state = home.hass.states.get("binary_sensor.front_lawn_obstacle_detected")
     assert state.state == "unknown"
 
+
+
+async def test_every_image_needs_a_user_or_a_signature(
+    home: Home, hass_client: Any, hass_client_no_auth: Any
+) -> None:
+    checker = home.coordinator.checker
+    snapshot_id = await home.check()
+    await checker.async_confirm(snapshot_id)
+    await home.coordinator.async_mark_clean_reference("front")
+    signed_in, anyone = await hass_client(), await hass_client_no_auth()
+    (reference,) = checker.references.records()
+    confirmed = checker.dataset.records()[0]
+    assert confirmed.category is DatasetCategory.CLEAN
+    for path, kind, body in (
+        (f"reference/{reference.id}", "image/png", encode(picture())),
+        (f"dataset/{confirmed.id}", "image/jpeg", home.model.requests[0].images[0]),
+    ):
+        url = f"/api/mowsense/{path}"
+        assert (await anyone.get(url)).status == 401
+        response = await signed_in.get(url)
+        assert response.status == 200
+        assert response.content_type == kind
+        assert await response.read() == body
+        signed = frontend_sign(home.hass, url)
+        assert (await anyone.get(signed)).status == 200
+        other = signed.replace(path.partition("/")[2], "other")
+        assert (await anyone.get(other)).status == 401
+        assert (await signed_in.get(f"{url}x")).status == 404
+
+
+def frontend_sign(hass: HomeAssistant, path: str) -> str:
+    """Sign a path like the command that the panel uses."""
+    return async_sign_path(hass, path, timedelta(seconds=30), use_content_user=True)
+
+
+# --- The panel ---
+
+
+async def test_panel_is_shown_while_loaded(
+    home: Home, hass_client_no_auth: Any
+) -> None:
+    hass = home.hass
+    panel = hass.data[frontend.DATA_PANELS]["mowsense"].to_response()
+    assert panel["title"] == "MowSense"
+    assert panel["require_admin"] is False
+    url = panel["config"]["_panel_custom"]["module_url"]
+    assert url == await hass.async_add_executor_job(bundle_url, BUNDLE)
+
+    # The bundle itself has no secrets, and browsers load it without a token.
+    response = await (await hass_client_no_auth()).get(url)
+    assert response.status == 200
+    assert "javascript" in response.content_type
+    assert "max-age" in response.headers["Cache-Control"]
+    assert await response.read() == await hass.async_add_executor_job(BUNDLE.read_bytes)
+
+    assert await hass.config_entries.async_reload(home.entry.entry_id)
+    assert "mowsense" in hass.data[frontend.DATA_PANELS]
+    assert await hass.config_entries.async_unload(home.entry.entry_id)
+    assert "mowsense" not in hass.data[frontend.DATA_PANELS]
+    assert await hass.config_entries.async_setup(home.entry.entry_id)
+
+
+def test_bundle_url_follows_its_contents(tmp_path: Path) -> None:
+    bundle = tmp_path / "mowsense-panel.js"
+    bundle.write_text("one")
+    first = bundle_url(bundle)
+    assert first == bundle_url(bundle)
+    bundle.write_text("two")
+    assert bundle_url(bundle) != first
+    assert first.partition("?v=")[0] == bundle_url(bundle).partition("?v=")[0]
+
+
+async def test_missing_bundle_does_not_stop_mowsense(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    with patch("custom_components.mowsense.http.BUNDLE", tmp_path / "missing.js"):
+        assert await async_setup_component(hass, DOMAIN, {})
+    assert "/mowsense_static" not in str(hass.http.app.router.resources())

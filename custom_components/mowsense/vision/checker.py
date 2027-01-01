@@ -32,7 +32,14 @@ from . import (
 from .dataset import DatasetStore
 from .images import SnapshotStore
 from .ollama import ATTEMPTS, REQUEST_TIMEOUT_S, OllamaProvider
-from .preprocess import annotate, make_region, mean_brightness, open_frame, stitch
+from .preprocess import (
+    annotate,
+    make_region,
+    mean_brightness,
+    open_frame,
+    preview,
+    stitch,
+)
 from .references import ReferenceStore, compare
 
 _LOGGER = logging.getLogger(__name__)
@@ -259,7 +266,7 @@ class VisionChecker:
         try:
             async with asyncio.timeout(CHECK_LIMIT_S):
                 provider = self._provider()
-                run.raw = await self._async_get_frame(zone)
+                run.raw = await self._async_get_frame(zone.camera_entity_id)
                 run.prepared = await self._async_prepare(
                     zone, run.raw, zone.vision.min_brightness
                 )
@@ -284,10 +291,10 @@ class VisionChecker:
             _LOGGER.warning("An obstacle check failed: %s", type(err).__name__)
             run.error = "unexpected"
 
-    async def _async_get_frame(self, zone: Zone) -> bytes:
+    async def _async_get_frame(self, camera_entity_id: str | None) -> bytes:
         try:
             image = await async_get_image(
-                self._hass, zone.camera_entity_id or "", CAMERA_TIMEOUT_S
+                self._hass, camera_entity_id or "", CAMERA_TIMEOUT_S
             )
         except HomeAssistantError as err:
             # The camera helper turns a cancellation into this error. Ours must win,
@@ -334,6 +341,21 @@ class VisionChecker:
             return None
         return item_id
 
+    async def async_preview(
+        self, camera_entity_id: str, polygon: Sequence[Point]
+    ) -> tuple[bytes, tuple[int, int]]:
+        """Return a new frame and the size of the original, for drawing a polygon.
+
+        With a polygon, the picture is masked as the model would see it. Nothing is
+        kept. Raises HomeAssistantError.
+        """
+        try:
+            raw = await self._async_get_frame(camera_entity_id)
+            return await self._hass.async_add_executor_job(preview, raw, polygon)
+        except VisionError as err:
+            known = ("camera_failed", "image_unreadable", "polygon_empty")
+            raise _error(err.code if err.code in known else "camera_failed") from err
+
     # --- Clean frames ---
 
     @staticmethod
@@ -345,7 +367,7 @@ class VisionChecker:
         """Save the current frame as a clean reference. Raises HomeAssistantError."""
         self._require_setup(zone)
         try:
-            raw = await self._async_get_frame(zone)
+            raw = await self._async_get_frame(zone.camera_entity_id)
             prepared = await self._async_prepare(zone, raw, 0)
             await self._async_add_reference(zone, raw, prepared.suffix, prepared.size)
             await self._async_add_to_dataset(
@@ -374,9 +396,14 @@ class VisionChecker:
             raise VisionError("image_missing")
         contents = await self.snapshots.async_read(snapshot)
         frame = await self._hass.async_add_executor_job(open_frame, contents[0])
-        await self._async_add_to_dataset(
-            zone.id, DatasetCategory.FALSE_POSITIVE, contents, frame.suffix
-        )
+        earlier, snapshot.feedback = snapshot.feedback, DatasetCategory.FALSE_POSITIVE
+        try:
+            await self._async_add_to_dataset(
+                zone.id, DatasetCategory.FALSE_POSITIVE, contents, frame.suffix
+            )
+        except OSError:
+            snapshot.feedback = earlier
+            raise
         try:
             await self._async_add_reference(
                 zone, contents[0], frame.suffix, frame.image.size
@@ -386,6 +413,33 @@ class VisionChecker:
                 raise
             return False
         return True
+
+    async def async_confirm(self, snapshot_id: str) -> DatasetCategory:
+        """Save an evaluated frame whose result was correct. Raises HomeAssistantError.
+
+        Each snapshot takes one answer, so that the dataset gets no copies.
+        """
+        snapshot = self.snapshots.get(snapshot_id)
+        if snapshot is None:
+            raise _error("unknown_snapshot")
+        if snapshot.clear is None:
+            raise _error("no_result")
+        if snapshot.feedback is not None:
+            raise _error("feedback_given")
+        category = DatasetCategory.CLEAN if snapshot.clear else DatasetCategory.OBSTACLE
+        snapshot.feedback = category  # before anything waits
+        try:
+            contents = await self.snapshots.async_read(snapshot)
+            await self._async_add_to_dataset(
+                snapshot.zone_id,
+                category,
+                contents,
+                snapshot.raw_file.rpartition(".")[2],
+            )
+        except OSError as err:
+            snapshot.feedback = None
+            raise _error("image_not_saved") from err
+        return category
 
     async def _async_add_reference(
         self, zone: Zone, raw: bytes, suffix: str, size: tuple[int, int]

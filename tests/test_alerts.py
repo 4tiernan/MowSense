@@ -119,7 +119,7 @@ async def test_mow_anyway_expires(blocked: Blocked) -> None:
     """R20: 2 hours, and then it only says so."""
     first = blocked.alert
     await blocked.advance(minutes=119)
-    assert blocked.coordinator.alerts._may_start(first)
+    assert blocked.coordinator.alerts.may_start(first)
     await blocked.advance(minutes=2)
     assert await blocked.use(MOW) is AlertReply.EXPIRED
     assert blocked.sink.events[-1].code == "alert_expired"
