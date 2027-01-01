@@ -63,7 +63,7 @@ Correct these commands here and in `CLAUDE.md` if they change.
 - After a change, run it again: it replaces the running one. Ctrl+C stops it. A restart from within Home Assistant loads changed Python code, and the panel if it was built.
 - `scripts\dev.cmd reset` deletes the account, settings and history of this Home Assistant, to try the first setup again.
 - `dev/mowsense_sim` simulates a garden. Its entities start with "Sim": a mower that goes home after 10 minutes, its battery, a button for each of two zones, a gate, a camera and weather. Switches put people in the yard, a toy on the lawn, or make it rain. It is never part of a release.
-- Everything is in `~/.mowsense-dev` inside WSL, because Home Assistant starts slowly from `/mnt/c`. It listens on this computer only.
+- Everything is in `~/.mowsense-dev` inside WSL, because Home Assistant starts slowly from `/mnt/c`. The default network of WSL lets only this computer open it. On Linux, other devices on your network can too.
 
 #### Time limits
 
