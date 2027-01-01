@@ -26,6 +26,8 @@ DIR_LAST_CHECK: Final = "last_check"
 
 ISSUE_CONFIG_MISSING: Final = "config_missing"
 
+STATUS_READY: Final = "ready"  # status of a zone that nothing blocks
+
 
 class SwitchName(StrEnum):
     """Switches that the command facade can set."""

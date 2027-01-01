@@ -1,0 +1,50 @@
+# Texts are in strings.json. The model is ZONE_MODEL in devices.py.
+force_mow:
+  fields:
+    device_id: &zone
+      required: true
+      selector:
+        device:
+          filter:
+            integration: mowsense
+            model: Lawn zone
+    bypass:
+      default: weather
+      selector:
+        select:
+          translation_key: bypass
+          options:
+            - weather
+            - all
+just_mow:
+  fields:
+    device_id: *zone
+skip_today:
+  fields:
+    device_id: *zone
+reset_growth:
+  fields:
+    device_id: *zone
+record_full_mow:
+  fields:
+    device_id: *zone
+log_product_application:
+  fields:
+    device_id: *zone
+    days:
+      default: 3
+      selector:
+        number:
+          min: 0.5
+          max: 365
+          step: 0.5
+          unit_of_measurement: days
+clear_product_countdown:
+  fields:
+    device_id: *zone
+mark_clean_reference:
+  fields:
+    device_id: *zone
+test_vision:
+  fields:
+    device_id: *zone

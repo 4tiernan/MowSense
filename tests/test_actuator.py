@@ -315,6 +315,15 @@ def _is_weather_call(source: str) -> bool:
     )
 
 
+def _imported_from(source: str, module: str) -> list[str]:
+    return [
+        item.name
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.ImportFrom) and node.module == module
+        for item in node.names
+    ]
+
+
 def test_only_the_actuator_calls_services() -> None:
     sources = {
         path.relative_to(PACKAGE).as_posix(): path.read_text(encoding="utf-8")
@@ -324,6 +333,12 @@ def test_only_the_actuator_calls_services() -> None:
     weather = sources.pop("weather/ha_entities.py")
     assert _bypasses(weather) == ["async_call"]
     assert _is_weather_call(weather)
+    # Registering a service for admins calls nothing; any other import is a bypass.
+    registering = sources.pop("services.py")
+    assert _bypasses(registering) == ["homeassistant.helpers.service"]
+    assert _imported_from(registering, "homeassistant.helpers.service") == [
+        "async_register_admin_service"
+    ]
     found = {name: _bypasses(text) for name, text in sources.items()}
     assert {name: items for name, items in found.items() if items} == {}
 

@@ -15,7 +15,7 @@ from homeassistant.const import (
     STATE_UNKNOWN,
 )
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_change_event,
@@ -814,6 +814,20 @@ class MowSenseCoordinator:
         """End the don't-mow countdown."""
         self._get_zone_state(zone_id).product_until = None
         await self._async_changed(zone_id, "clear_product")
+
+    async def async_mark_clean_reference(self, zone_id: str) -> None:
+        """Save the current camera frame as a clean reference. Never starts a mow."""
+        self._get_zone(zone_id)
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="not_available_yet"
+        )
+
+    async def async_test_vision(self, zone_id: str) -> None:
+        """Run an obstacle check that changes nothing."""
+        self._get_zone(zone_id)
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="not_available_yet"
+        )
 
     async def async_resume_session(self) -> BlockerReason | None:
         """Resume a mow that occupancy interrupted. Return what blocks it, if any."""

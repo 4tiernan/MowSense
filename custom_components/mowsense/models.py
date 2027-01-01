@@ -877,6 +877,18 @@ class LastRun(Record):
 
 
 @dataclass(slots=True, kw_only=True)
+class ObstacleState(Record):
+    """The latest obstacle check of a zone. It stays until the next one."""
+
+    checked_at: datetime
+    obstacle: bool | None  # None after a failed check
+    confidence: float | None = _number(0, 1, None)
+    objects: list[str] = field(default_factory=list)
+    reasoning: str = ""
+    model: str | None = None
+
+
+@dataclass(slots=True, kw_only=True)
 class ZoneState(Record):
     """Calculated and recorded values of one zone."""
 
@@ -896,6 +908,7 @@ class ZoneState(Record):
     vision_failed_on: date | None = None
     partial_mow_on: date | None = None
     passage_failed_on: date | None = None
+    obstacle_check: ObstacleState | None = None  # None before the first check
     # Partial runs in a row that MowSense did not interrupt.
     partial_runs: int = _number(0, math.inf, 0)
 

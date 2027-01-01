@@ -59,6 +59,7 @@ Correct these commands here and in `CLAUDE.md` if they change.
 A command without a limit, or one that hides its output, looks the same as a hang. Step 3 was once stopped for that reason: a 12-minute test run was piped through `tail`, which prints nothing until the end.
 
 - `check.sh` stops any check after `CHECK_TIMEOUT_S` seconds (default 900) and gives it no terminal input. It runs the tests in `PYTEST_WORKERS` processes (default 8).
+- Keep the default of 8 workers. Measured on 2027-01-01 for the same 774 tests (the first half below), one run each with nothing else running: 8 workers took 115 s (131 s with startup) and 4 workers 146 s (162 s). More than 8 was not timed. The owner suspects that 12 overloads file access on `/mnt/c`, so do not use it.
 - `pyproject.toml` makes a stuck test print its stack after 60 s and fail after 150 s.
 - Agents must also limit the WSL call itself, and write to a log in the git-ignored `.tools/logs/` instead of piping into `tail`:
 
@@ -69,7 +70,7 @@ A command without a limit, or one that hides its output, looks the same as a han
     tail -20 .tools/logs/test.log
     ```
 
-- Agent shells move a command to the background after 180 s, and the whole suite takes about 3 minutes. Run new test files one at a time first. Then run the suite in two parts of under 2 minutes: once with `--ignore=tests/test_session.py --ignore=tests/test_invariants.py`, and once with only those two files.
+- Agent shells move a command to the background after 180 s, and the whole suite takes about 4 minutes. Run new test files one at a time first. Then run the suite in two parts of about 2 minutes: once with `--ignore=tests/test_session.py --ignore=tests/test_invariants.py`, and once with only those two files.
 - If a limit is reached, find out why before running the command again. Do not poll with `sleep`.
 
 `scripts/check.sh lint --fix` applies automatic fixes. hassfest and HACS validation run only in GitHub Actions, since docker is not available locally.
@@ -80,13 +81,15 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 
 | Interface | Owner | Contract |
 |---|---|---|
+| `devices.py`, `entity.py` and `services.py` (added) | Step 4 | `devices.py` keeps one device per zone in step with the settings. `entity.py` has the base classes `MowSenseEntity`, `ZoneEntity` and `SnapshotEntity`, and `async_add_zone_entities`. Entities update after each evaluation and each settings change. `services.py` has the service table and `async_start_mow`, which turns a rejected start into a translated error |
+| `ZoneState.obstacle_check` in `models.py` | Step 4 defines, step 5 fills | `ObstacleState`: `checked_at`, `obstacle` (None after a failed check), confidence, objects, reasoning and model. The obstacle entities read it |
 | `models.py` | Step 1 | Typed records for everything in §3, with `to_dict`/`from_dict` and validation that raises `ValidationError` with a field path; `validated()` returns a checked copy. Creating a record directly does not validate it. New fields with a default need no migration. Holds the shared enums, including `StartType` and `SessionPhase`. No HA imports |
 | `store.py` | Step 1 | `ConfigStore`, `StateStore`, `HistoryStore`. `ConfigStore.async_update(mutator)` validates, saves and notifies listeners; it is the only way to change settings. The mutator edits a copy, and `data` is read-only. For state and history, edit `data` in place, then call `async_save()` (now, validated) or `async_schedule_save()` (within 30 s). All three are in `entry.runtime_data` (`MowSenseData`) |
 | `engine/` | Step 2 | Pure functions on values and timezone-aware datetimes. No HA imports, I/O or clock reads. Compare and subtract datetimes in UTC, because Python ignores DST between two local times |
 | `engine/gates.py` | Step 2 | `evaluate(facts, start_type) -> GateResult` with ordered `Blocker` items (§8 names, from `BlockerReason` in `const.py`), `first`, `ready`, `ready_except_vision`, `has(reason)`, `warnings` and `dry_run`. `GateFacts` holds the set of failing `BlockerReason`s and `dry_run`; the coordinator collects it. `StartType` (from `models.py`): `SCHEDULED`, `FORCE_BYPASS_WEATHER`, `FORCE_BYPASS_ALL`, `JUST_MOW` |
 | `weather/` | Step 2 | `WeatherProvider` protocol: `async_get_snapshot()` (current values, hourly forecast, timestamp) and `async_get_history(start, end)`, which returns `WeatherHour` records. All values are metric and in UTC |
 | `coordinator.py` | Step 2, extended in 3 | `MowSenseCoordinator`: evaluation, debounce and a per-zone `ZoneSnapshot` (in `snapshots`) for entities and the panel; `async_add_listener` reports each evaluation. `next_in_line` and `vision_check_due` tell step 3 what to check or start. `_vision_passed_at` holds passed vision checks. It applies vision results and the failure policy, starts scheduled mows, and holds the command facade below |
-| Command facade | Step 3 | Coordinator methods used by entities, services, notification taps and the panel alike: `async_request_start(zone_id, start_type, origin) -> StartResult` (`accepted`, `blockers`, `warnings`), `async_skip_today`, `async_reset_growth`, `async_record_full_mow`, `async_log_product`, `async_clear_product`, `async_resume_session`, `async_assign_manual_mow`, `async_set_switch(SwitchName, on, zone_id)`, `async_test_passage(passage_id, open_it=...)`. Unknown targets raise `ServiceValidationError` with a translated message |
+| Command facade | Step 3 | Coordinator methods used by entities, services, notification taps and the panel alike: `async_request_start(zone_id, start_type, origin) -> StartResult` (`accepted`, `blockers`, `warnings`), `async_skip_today`, `async_reset_growth`, `async_record_full_mow`, `async_log_product`, `async_clear_product`, `async_resume_session`, `async_assign_manual_mow`, `async_set_switch(SwitchName, on, zone_id)`, `async_test_passage(passage_id, open_it=...)`. Step 4 added `async_mark_clean_reference` and `async_test_vision`, which raise `not_available_yet` until step 5. Unknown targets raise `ServiceValidationError` with a translated message |
 | `control/session.py` | Step 3 | `SessionManager`, in `coordinator.sessions`. The session is `state.data.session`; its record holds everything a restart needs. Only the facade and the coordinator call it |
 | `control/actuator.py` | Step 3 | `async_execute(command, *, session_id=None, allow_during_dry_run_drain=False, guard=None) -> ActuationResult` (`SENT`, `SIMULATED`, `REFUSED`, `FAILED`). `command` has a kind (`START`, `DOCK`, `PAUSE`, `RESUME`, `GO_TO`, `OPEN_PASSAGE`, `CLOSE_PASSAGE`) and a target. `guard` is asked last, right before the call. `SENT` means that the call was made, not that it worked. Nothing else calls a mower, cover or custom action |
 | `VisionGate` in `vision/__init__.py` | Step 3 defines, step 5 implements | `async_check(zone_id, start_type) -> VisionOutcome`. The outcome is `CLEAR`, `OBSTACLE` or `FAILED`, and the coordinator applies the day flags and the failure policy. Until step 5, `UnavailableVisionGate` reports a failure. Step 5 adds waiting for light |
@@ -200,22 +203,22 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 
 ### Deliverables
 
-- [ ] `entity.py` (added): shared base, device grouping, and adding or removing entities as zones change.
-- [ ] `switch.py`: three global switches and `auto_mow` per zone.
-- [ ] `sensor.py`: `status` with all failing checks, next mow, weather fallbacks and `dry_run`; `wetness_score`; `predicted_growth_mm`.
-- [ ] `binary_sensor.py`: `ready_to_mow`, `obstacle_detected` and `mowsense_any_obstacle`, read from stored obstacle state that is `unknown` until step 5 fills it.
-- [ ] `button.py`: all six buttons. Mow buttons are unavailable without a start action.
-- [ ] `services.py` (added) and `services.yaml`: the nine services. `test_vision` is admin-only.
-- [ ] Names, descriptions and status texts in both translation files.
+- [x] `entity.py` and `devices.py` (added): shared base, device grouping, and adding or removing entities as zones change.
+- [x] `switch.py`: three global switches and `auto_mow` per zone.
+- [x] `sensor.py`: `status` with all failing checks, next mow, weather fallbacks and `dry_run`; `wetness_score`; `predicted_growth_mm`.
+- [x] `binary_sensor.py`: `ready_to_mow`, `obstacle_detected` and `mowsense_any_obstacle`, read from stored obstacle state that is `unknown` until step 5 fills it.
+- [x] `button.py`: all five buttons of §14. Mow buttons are unavailable without a start action.
+- [x] `services.py` (added) and `services.yaml`: the nine services. `test_vision` is admin-only.
+- [x] Names, descriptions and status texts in both translation files.
 
 ### Checks
 
-- [ ] Each entity reports the right state and attributes from a known `ZoneSnapshot`, and updates when it changes.
-- [ ] `mowsense_any_obstacle` follows its three rules.
-- [ ] `auto_mow` cannot be turned on without a start action.
-- [ ] Each button and service calls the matching facade method; invalid zones are rejected; a non-admin cannot call `test_vision`.
-- [ ] Adding, renaming and deleting a zone updates its entities and keeps unique IDs stable.
-- [ ] Common checks pass.
+- [x] Each entity reports the right state and attributes from a known `ZoneSnapshot`, and updates when it changes.
+- [x] `mowsense_any_obstacle` follows its three rules.
+- [x] `auto_mow` cannot be turned on without a start action.
+- [x] Each button and service calls the matching facade method; invalid zones are rejected; a non-admin cannot call `test_vision`.
+- [x] Adding, renaming and deleting a zone updates its entities and keeps unique IDs stable.
+- [x] Common checks pass.
 
 **Deferred:** `mark_clean_reference` and `test_vision` are registered but raise a "not available yet" error until step 5. `image.<zone>_last_check` also comes in step 5.
 
@@ -355,3 +358,10 @@ Small gaps in the spec, settled here so that each step makes the same choice:
 - **Obstacle check without an answer.** Step 3 sets no time limit on `VisionGate`, so a forced start waits for it in `CHECKING`. Step 5 must make sure that it always returns.
 - **Real mow during a dry run.** It ends a simulated session and changes the real values.
 - **Custom actions** may take longer than 10 s and then continue in the background. Start, resume and go-to actions that are still running are stopped when a drain begins, `dry_run` turns on or a start fails.
+- **Devices.** MowSense is one device and each zone another, named after the zone. Renaming a zone renames its device but keeps its entity IDs; deleting it removes its entities.
+- **Entity IDs** use the names of §14 in every language, such as `sensor.front_lawn_predicted_growth_mm`.
+- **Services** take the zone as `device_id`, one zone per call. `force_mow` has a `bypass` field, `weather` (default) or `all`. Every signed-in user may call the services, except `test_vision`.
+- **Rejected starts.** A mow button or service that is refused raises an error that lists the reasons. Warnings, such as the don't-mow countdown with Bypass All Checks, are only in the decision log until the panel shows them.
+- **Status** is `ready` when nothing blocks. Its attribute `obstacle_check_enabled` tells whether the zone has a camera and a polygon (§12).
+- **Growth sensor** shows the real growth, also during a dry run. After a simulated mow, the attribute `simulated_growth_mm` has the value that the schedule uses.
+- **Any obstacle** counts a zone as camera-enabled once it has a camera, even without a polygon, so it then stays `unknown`.

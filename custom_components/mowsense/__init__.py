@@ -7,10 +7,12 @@ from pathlib import Path
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EVENT_HOMEASSISTANT_STOP
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryError
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     CONF_MOWER_ENTITY_ID,
@@ -25,8 +27,13 @@ from .const import (
     MEDIA_DIR,
 )
 from .coordinator import MowSenseCoordinator
+from .devices import async_sync_devices
 from .models import MowSenseConfig, ValidationError
+from .services import async_setup_services
 from .store import ConfigStore, HistoryStore, StateStore
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
 
 
 @dataclass(slots=True, kw_only=True)
@@ -54,6 +61,12 @@ def _initial_config(data: Mapping[str, Any]) -> MowSenseConfig:
             "ollama": {"url": data.get(CONF_OLLAMA_URL)},
         }
     )
+
+
+async def async_setup(hass: HomeAssistant, _config: ConfigType) -> bool:
+    """Register the services, which stay when the entry is not loaded."""
+    async_setup_services(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: MowSenseConfigEntry) -> bool:
@@ -99,11 +112,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: MowSenseConfigEntry) -> 
     entry.async_on_unload(
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, coordinator.async_stop)
     )
+
+    # Before the platforms, because their entities need the devices.
+    @callback
+    def sync_devices(settings: MowSenseConfig) -> None:
+        async_sync_devices(hass, entry, settings)
+
+    sync_devices(config.data)
+    entry.async_on_unload(config.async_add_listener(sync_devices))
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: MowSenseConfigEntry) -> bool:
     """Stop evaluating and write changes that are still waiting to be saved."""
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
     await entry.runtime_data.coordinator.async_stop()
     await entry.runtime_data.state.async_flush()
     await entry.runtime_data.history.async_flush()

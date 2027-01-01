@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run the Python checks on Linux or WSL: check.sh {setup|test|lint|docs|all} [args]
 # Every check has a time limit and reads nothing from the terminal. Set CHECK_TIMEOUT_S
-# to change the limit, and PYTEST_WORKERS (0 for none) to run fewer tests at once.
+# to change the limit, and PYTEST_WORKERS (0 for none) to change how many tests run at
+# once. Of 4 and 8 workers, 8 was faster on /mnt/c (115 s and 146 s, see docs/PLAN.md).
 # uv, Python, caches and the virtual environment stay in git-ignored repo folders.
 set -euo pipefail
 

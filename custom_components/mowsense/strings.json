@@ -37,10 +37,51 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "any_obstacle": {
+        "name": "Any obstacle",
+        "state": {
+          "on": "Obstacle",
+          "off": "Clear"
+        }
+      },
+      "obstacle_detected": {
+        "name": "Obstacle detected",
+        "state": {
+          "on": "Obstacle",
+          "off": "Clear"
+        }
+      },
+      "ready_to_mow": {
+        "name": "Ready to mow",
+        "state": {
+          "on": "Ready",
+          "off": "Not ready"
+        }
+      }
+    },
+    "button": {
+      "force_mow_bypass_weather": {
+        "name": "Force mow: bypass weather and growth"
+      },
+      "force_mow_bypass_all": {
+        "name": "Force mow: bypass all checks"
+      },
+      "just_mow": {
+        "name": "Just mow"
+      },
+      "mark_clean_reference": {
+        "name": "Mark clean reference"
+      },
+      "reset_growth": {
+        "name": "Reset growth"
+      }
+    },
     "sensor": {
       "status": {
         "name": "Status",
         "state": {
+          "ready": "Ready to mow",
           "master_disabled": "MowSense is turned off",
           "vacation_paused": "Paused for vacation",
           "auto_mow_off": "Automatic mowing is off",
@@ -63,7 +104,7 @@
           "weather_stale": "Weather data is missing or too old",
           "occupied": "Lawn is occupied",
           "occupancy_sensor_unavailable": "Occupancy sensor unavailable",
-          "session_active": "Another mow is active",
+          "session_active": "A mow is already active",
           "mower_not_docked": "Mower is not docked",
           "mower_unavailable": "Mower unavailable",
           "battery_low": "Mower battery is low",
@@ -72,6 +113,26 @@
           "low_light": "Too dark for the obstacle check",
           "passage_not_confirmed": "Passage not confirmed open"
         }
+      },
+      "wetness_score": {
+        "name": "Wetness score"
+      },
+      "predicted_growth_mm": {
+        "name": "Predicted growth"
+      }
+    },
+    "switch": {
+      "dry_run": {
+        "name": "Dry run"
+      },
+      "vacation_pause": {
+        "name": "Vacation pause"
+      },
+      "master_enable": {
+        "name": "Master enable"
+      },
+      "auto_mow": {
+        "name": "Automatic mowing"
       }
     }
   },
@@ -96,6 +157,18 @@
     },
     "storage_invalid": {
       "message": "Stored MowSense data is not valid: {error}"
+    },
+    "auto_mow_needs_start_action": {
+      "message": "Automatic mowing needs a start action. Set one for this zone first."
+    },
+    "not_available_yet": {
+      "message": "Obstacle detection is not available yet."
+    },
+    "not_loaded": {
+      "message": "MowSense is not running."
+    },
+    "start_rejected": {
+      "message": "The mow was not started: {reasons}."
     }
   },
   "issues": {
@@ -109,6 +182,112 @@
       "options": {
         "ha_entity": "Home Assistant weather entity",
         "open_meteo": "Open-Meteo (online service)"
+      }
+    },
+    "bypass": {
+      "options": {
+        "weather": "Weather and growth",
+        "all": "All checks"
+      }
+    }
+  },
+  "services": {
+    "force_mow": {
+      "name": "Force mow",
+      "description": "Mows a zone now, whatever its schedule. Global switches, occupancy and passages are still checked.",
+      "fields": {
+        "device_id": {
+          "name": "Zone",
+          "description": "The device of the lawn zone."
+        },
+        "bypass": {
+          "name": "Bypass",
+          "description": "Which checks to ignore. Bypassing only weather and growth still checks for obstacles and the don't-mow countdown."
+        }
+      }
+    },
+    "just_mow": {
+      "name": "Just mow",
+      "description": "Sends the zone's start action and nothing else. MowSense does not check for obstacles or occupancy, and does not open or close passages, not even for the return trip.",
+      "fields": {
+        "device_id": {
+          "name": "Zone",
+          "description": "The device of the lawn zone."
+        }
+      }
+    },
+    "skip_today": {
+      "name": "Skip today",
+      "description": "Does not mow a zone by schedule until tomorrow. Forced mows still work.",
+      "fields": {
+        "device_id": {
+          "name": "Zone",
+          "description": "The device of the lawn zone."
+        }
+      }
+    },
+    "reset_growth": {
+      "name": "Reset growth",
+      "description": "Treats a zone as mowed now, without changing its typical duration.",
+      "fields": {
+        "device_id": {
+          "name": "Zone",
+          "description": "The device of the lawn zone."
+        }
+      }
+    },
+    "record_full_mow": {
+      "name": "Record as full mow",
+      "description": "Counts the latest run of a zone as a full mow, and uses it for the typical duration.",
+      "fields": {
+        "device_id": {
+          "name": "Zone",
+          "description": "The device of the lawn zone."
+        }
+      }
+    },
+    "log_product_application": {
+      "name": "Log product application",
+      "description": "Starts the don't-mow countdown after a product was applied to the lawn.",
+      "fields": {
+        "device_id": {
+          "name": "Zone",
+          "description": "The device of the lawn zone."
+        },
+        "days": {
+          "name": "Days",
+          "description": "How long the zone must not be mowed."
+        }
+      }
+    },
+    "clear_product_countdown": {
+      "name": "Clear product countdown",
+      "description": "Ends the don't-mow countdown of a zone.",
+      "fields": {
+        "device_id": {
+          "name": "Zone",
+          "description": "The device of the lawn zone."
+        }
+      }
+    },
+    "mark_clean_reference": {
+      "name": "Mark clean reference",
+      "description": "Saves the current camera frame as a picture of the lawn without obstacles. This never starts a mow.",
+      "fields": {
+        "device_id": {
+          "name": "Zone",
+          "description": "The device of the lawn zone."
+        }
+      }
+    },
+    "test_vision": {
+      "name": "Test vision",
+      "description": "Runs an obstacle check that never starts a mow or changes the obstacle state. Only for administrators.",
+      "fields": {
+        "device_id": {
+          "name": "Zone",
+          "description": "The device of the lawn zone."
+        }
       }
     }
   }
