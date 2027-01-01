@@ -56,6 +56,15 @@ Correct these commands here and in `CLAUDE.md` if they change.
 | Panel | After a build: `npm --prefix frontend test`, and `timeout -k 5 170 npm --prefix frontend run test:browser` (about 30 s). The second needs Chrome or Edge, uses `CHROME_PATH` if it is set, and never downloads one. `SCREENSHOTS=<folder>` keeps pictures of every page |
 | Bundle is current | `git diff --exit-code -- custom_components/mowsense/frontend` after a build |
 
+#### Trying it in a real Home Assistant
+
+`scripts\dev.cmd` (Windows) builds the panel and runs Home Assistant in WSL at <http://localhost:8123>, with MowSense read directly from the repo. On Linux, build the panel and run `bash scripts/dev.sh`. It needs `scripts/check.sh setup` once.
+
+- After a change, run it again: it replaces the running one. Ctrl+C stops it. A restart from within Home Assistant loads changed Python code, and the panel if it was built.
+- `scripts\dev.cmd reset` deletes the account, settings and history of this Home Assistant, to try the first setup again.
+- `dev/mowsense_sim` simulates a garden. Its entities start with "Sim": a mower that goes home after 10 minutes, its battery, a button for each of two zones, a gate, a camera and weather. Switches put people in the yard, a toy on the lawn, or make it rain. It is never part of a release.
+- Everything is in `~/.mowsense-dev` inside WSL, because Home Assistant starts slowly from `/mnt/c`. It listens on this computer only.
+
 #### Time limits
 
 A command without a limit, or one that hides its output, looks the same as a hang. Step 3 was once stopped for that reason: a 12-minute test run was piped through `tail`, which prints nothing until the end.

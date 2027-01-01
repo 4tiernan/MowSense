@@ -10,6 +10,8 @@ hybrid vision detectors or mower-specific options) can be added cleanly later.
 - Treat `docs/SPEC.md` as the source of truth for v1 features and math. `docs/PLAN.md`
   records the smaller choices made where the spec is silent.
 - Focus on v1 scope without hard-coding limits that block future extensions.
+- Commit and push work to the `dev` branch, not to a new branch for each set of features.
+  Only the owner decides when `dev` is merged into `main`, which the Marketplace installs.
 - Keep commits/changes clean; never commit tokens, IP addresses, or real snapshots.
 
 ## Home Assistant Guardrails
@@ -56,5 +58,6 @@ directly. Setup details are in `docs/PLAN.md` (Development environment).
 - Docs (`zensical build --strict`): `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash scripts/check.sh docs`
 - Frontend: `npm --prefix frontend ci`, then `npm --prefix frontend run typecheck` and
   `npm --prefix frontend run build`. Commit the rebuilt bundle.
+- Real Home Assistant with simulated devices: `scripts\dev.cmd` (see `docs/PLAN.md`).
 - Panel tests: `npm --prefix frontend test` (unit) and
   `npm --prefix frontend run test:browser` (needs Chrome).

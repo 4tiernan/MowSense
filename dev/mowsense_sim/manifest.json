@@ -1,0 +1,9 @@
+{
+  "domain": "mowsense_sim",
+  "name": "MowSense simulated garden",
+  "codeowners": [],
+  "documentation": "https://github.com/4tiernan/MowSense",
+  "iot_class": "calculated",
+  "requirements": [],
+  "version": "0.0.0"
+}
