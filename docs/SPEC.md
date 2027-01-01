@@ -17,7 +17,7 @@ MowSense is a Home Assistant custom integration that decides when to mow each la
 | Frontend | Lit + TypeScript, bundled; built JS is committed (section 16) |
 | Weather | HA entities by default, Open-Meteo optional |
 | Vision | Local Ollama behind `VisionProvider` |
-| Distribution | HACS custom repository, MIT license |
+| Distribution | Custom repository in the Home Assistant Marketplace (named HACS before 2026.11), MIT license |
 
 Not in v1: multiple mowers, post-fertilizer growth surge, notification snooze, a second vision check at start time, and external YOLO/anomaly detectors.
 
@@ -657,13 +657,13 @@ Every WebSocket and HTTP endpoint that runs Test Vision Now, or that changes sna
 
 ### Tooling
 
-`pytest`, `ruff check .`, `zensical build --strict`, and a frontend type check and build. GitHub Actions runs these plus hassfest and HACS validation, and deploys the Zensical docs to GitHub Pages. Python dependencies are Pillow (shipped with HA) and HA's own HTTP client.
+`pytest`, `ruff check .`, `zensical build --strict`, and a frontend type check and build. GitHub Actions runs these plus hassfest and Marketplace validation, and deploys the Zensical docs to GitHub Pages. Python dependencies are Pillow (shipped with HA) and HA's own HTTP client.
 
 Docs state clearly that the project was vibe-coded with Claude Code, and repeat the AI safety note above.
 
 ### Frontend packaging
 
-- The compiled Lit bundle is **committed** under `custom_components/mowsense/frontend/`. HACS installs from a release or from `main` therefore always include a working panel.
+- The compiled Lit bundle is **committed** under `custom_components/mowsense/frontend/`. The Marketplace installs from a release or from `main` therefore always includes a working panel.
 - `hacs.json` does not use `zip_release`.
 - CI rebuilds the bundle from the lockfile and fails if it differs from the committed files.
 - The panel JS URL includes a hash of the bundle's contents (`?v=<hash>`), so browsers load the new version after an update.

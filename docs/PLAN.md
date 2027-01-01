@@ -85,7 +85,7 @@ A command without a limit, or one that hides its output, looks the same as a han
 - `freezer` also stops the clock of the event loop. In a test that uses it, `asyncio.sleep` and timeouts end only when `Yard.nap` or `freezer.tick` moves the time.
 - If a limit is reached, find out why before running the command again. Do not poll with `sleep`.
 
-`scripts/check.sh lint --fix` applies automatic fixes. hassfest and HACS validation run only in GitHub Actions, since docker is not available locally.
+`scripts/check.sh lint --fix` applies automatic fixes. hassfest and Marketplace validation run only in GitHub Actions, since docker is not available locally.
 
 ## Module boundaries and shared interfaces
 
@@ -130,7 +130,7 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 - [x] `strings.json` and `translations/en.json`, including all §8 blocker names.
 - [x] `frontend/`: `package.json`, lockfile, strict TypeScript, bundler and a minimal `mowsense-panel` element, built to a committed bundle in `custom_components/mowsense/frontend/`.
 - [x] `mkdocs.yml` (built with Zensical since 2027-01-01, in place of Material for MkDocs; task lists enabled) and a short `docs/index.md`, with this plan and the spec building under `--strict`.
-- [x] `.github/workflows/`: tests, ruff, docs build, frontend type check and build with bundle comparison, hassfest and HACS validation; Pages deployment from `main`. Written but not yet run on GitHub (see the manual check below).
+- [x] `.github/workflows/`: tests, ruff, docs build, frontend type check and build with bundle comparison, hassfest and Marketplace validation; Pages deployment from `main`. Written but not yet run on GitHub (see the manual check below).
 
 ### Checks
 
@@ -142,7 +142,7 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 - [x] Removal deletes stores, history and references, and keeps dataset images.
 - [x] Verify while building: minimum HA version fixed from the APIs used.
 - [x] Common checks pass.
-- [ ] **(manual)** All GitHub Actions jobs pass once the owner pushes. hassfest 2026.10.4 was run by hand on the finished code (step 7) and passed. HACS validation is expected to fail until the owner adds GitHub topics. Pages must be set to deploy from GitHub Actions.
+- [ ] **(manual)** All GitHub Actions jobs pass once the owner pushes. hassfest 2026.10.4 was run by hand on the finished code (step 7) and passed. Marketplace validation is expected to fail until the owner adds GitHub topics. Pages must be set to deploy from GitHub Actions.
 
 **Deferred:** registering the sidebar panel (step 6), entities (step 4), image processing (step 5).
 
@@ -318,7 +318,7 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 
 ### Deliverables
 
-- [x] `README.md`: what it does, HACS installation, the vibe-coded with Claude Code notice and the AI safety note.
+- [x] `README.md`: what it does, Marketplace installation, the vibe-coded with Claude Code notice and the AI safety note.
 - [x] `docs/` user pages: installation, first setup (including leaving `dry_run`), zones and start actions, growth and weather, passages, occupancy, vision and Ollama, notifications, entities and services, troubleshooting by blocker reason. Both notices appear here too.
 - [x] Ollama model suggestions, listing only models that were actually tested. If none were, say so.
 - [x] Known limits: mowers that ignore the dock command while charging, and passages with slow polling.
@@ -332,7 +332,7 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 - [x] Documented entity, service and blocker names match the code (`tests/test_docs.py`, which also compares the grass types, the versions and both notices).
 - [x] No tokens, IP addresses or real snapshots in the repo or its history.
 - [x] Common checks pass from a clean checkout.
-- [ ] **(manual)** HACS validation, Pages deployment and a test install through HACS, after the owner pushes and tags a release.
+- [ ] **(manual)** Marketplace validation, Pages deployment and a test install from the Marketplace, after the owner pushes and tags a release.
 
 ## Choices made in this plan
 

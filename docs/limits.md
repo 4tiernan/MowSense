@@ -13,7 +13,7 @@ The following has **not** been tested:
 | Cameras | Whether the brightness limits and reference matching suit real pictures |
 | Ollama models | Which models answer in the required format, and how well they find obstacles |
 | Phones | Notification buttons and pictures on Android and iOS |
-| Home Assistant | The MowSense page inside a real installation, installing through HACS, and versions after 2026.10.4 |
+| Home Assistant | The MowSense page inside a real installation, installing from the Marketplace, and versions after 2026.10.4 |
 | Growth and wetness | The formulas were not compared with a real lawn |
 
 Use a long [dry run](first-setup.md#4-watch-a-dry-run), and watch the first real mows.

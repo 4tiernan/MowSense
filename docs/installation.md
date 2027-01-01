@@ -14,18 +14,16 @@ Optional:
 - `binary_sensor` entities that report people on the lawn.
 - A camera that sees the lawn, and an [Ollama](https://ollama.com) server with a model that can read pictures.
 
-## Install with HACS
+## Install from the Marketplace
 
-You need [HACS](https://hacs.xyz/docs/use/) for this. The button opens MowSense in HACS, where you can download it. Then restart Home Assistant.
+[![Open your Home Assistant and open MowSense in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=4tiernan&repository=MowSense&category=integration)
 
-[![Open your Home Assistant and add this repository to HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=4tiernan&repository=MowSense&category=integration)
+1. Press the button, or go to **Settings > Marketplace**, choose **Add from link** and enter `https://github.com/4tiernan/MowSense`. The Marketplace may ask you to connect to GitHub first.
+2. Open MowSense in the Marketplace and install it.
+3. Restart Home Assistant.
 
-If the button does not work:
-
-1. In HACS, open the menu in the top right corner and choose **Custom repositories**.
-2. Add `https://github.com/4tiernan/MowSense` with the type **Integration**.
-3. Find MowSense in HACS and download it.
-4. Restart Home Assistant.
+!!! note "Home Assistant 2026.10"
+    On Home Assistant 2026.10, the Marketplace is still a separate integration named [HACS](https://hacs.xyz/docs/use/). Add the address there under **Custom repositories**, with the type **Integration**.
 
 To install by hand instead, copy the folder `custom_components/mowsense` from the repository to `custom_components/mowsense` in your Home Assistant configuration folder, and restart.
 
@@ -47,7 +45,7 @@ Everything else is set up in the **MowSense** page, which appears in the sidebar
 
 ## Updates
 
-Update through HACS and restart Home Assistant. If the MowSense page still looks old, reload it in your browser.
+Update through the Marketplace and restart Home Assistant. If the MowSense page still looks old, reload it in your browser.
 
 ## Where data is stored
 
