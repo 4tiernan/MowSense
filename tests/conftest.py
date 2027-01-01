@@ -1,8 +1,9 @@
 """Shared fixtures."""
 
-from collections.abc import Generator
+from collections.abc import AsyncGenerator, Generator
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -14,12 +15,22 @@ from custom_components.mowsense.const import (
     CONF_WEATHER_SOURCE,
 )
 from custom_components.mowsense.models import MowSenseConfig
+from custom_components.mowsense.weather.open_meteo import OpenMeteoProvider
+
+from .yard import Yard
 
 
 @pytest.fixture(autouse=True)
 def _custom_integrations(enable_custom_integrations: None) -> Generator[None]:
     """Let Home Assistant load the integration from this repo."""
     return
+
+
+@pytest.fixture
+def no_open_meteo() -> Generator[None]:
+    """Keep tests from contacting the real weather service."""
+    with patch.object(OpenMeteoProvider, "async_get_snapshot", return_value=None):
+        yield
 
 
 @pytest.fixture
@@ -104,3 +115,17 @@ def config_data() -> dict[str, Any]:
 def config(config_data: dict[str, Any]) -> MowSenseConfig:
     """Return the same settings as a record."""
     return MowSenseConfig.from_dict(config_data)
+
+
+@pytest.fixture
+async def yard(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    freezer: Any,
+    config: MowSenseConfig,
+) -> AsyncGenerator[Yard]:
+    """Return a running coordinator with a docked mower and a closed gate."""
+    result = Yard(hass, freezer, config)
+    await result.async_setup()
+    yield result
+    await result.async_close()

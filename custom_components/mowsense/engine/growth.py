@@ -236,7 +236,7 @@ def advance_growth(
             et = evapotranspiration_mm(record.temperature_c, record.solar_w)
         state.soil_water_mm = soil_water(state.soil_water_mm, record.rain_mm, et)
         energy = solar_energy_24h(by_start, start + HOUR, sun_elevation)
-        state.predicted_growth_mm += (
+        growth = (
             zone.turf.peak_mm_per_day
             / 24
             * temperature_factor(record.temperature_c, zone.turf)
@@ -244,6 +244,9 @@ def advance_growth(
             * water_factor(state.soil_water_mm, irrigated=zone.turf.irrigated)
             * zone.growth_scale
         )
+        state.predicted_growth_mm += growth
+        if state.simulated_growth_mm is not None:
+            state.simulated_growth_mm += growth
     state.updated_at = max(end, state.updated_at)
 
 

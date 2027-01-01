@@ -1,7 +1,7 @@
 """Evaluation: timing, models, checks and snapshots."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -21,7 +21,7 @@ from custom_components.mowsense.models import (
     WeatherHour,
     ZoneState,
 )
-from custom_components.mowsense.store import ConfigStore, StateStore
+from custom_components.mowsense.store import ConfigStore, HistoryStore, StateStore
 
 HOUR = timedelta(hours=1)
 NOON = datetime(2026, 6, 3, 2, tzinfo=UTC)  # a Wednesday, 12:00 in Sydney
@@ -163,11 +163,15 @@ async def world(
     await result.config.async_create(config)
     result.state = StateStore(hass)
     await result.state.async_load()
+    result.history = HistoryStore(hass)
+    await result.history.async_load()
     result.state.data.zones["front"] = ZoneState(predicted_growth_mm=19.5)
     hass.states.async_set("lawn_mower.robot", "docked")
     hass.states.async_set("binary_sensor.yard", "off")
     result.set_weather()
-    result.coordinator = MowSenseCoordinator(hass, result.config, result.state)
+    result.coordinator = MowSenseCoordinator(
+        hass, result.config, result.state, result.history
+    )
     yield result
     await result.coordinator.async_stop()
     await result.state.async_save()
@@ -459,6 +463,14 @@ async def _settle(hass: HomeAssistant) -> None:
     await hass.async_block_till_done(wait_background_tasks=True)
 
 
+@pytest.fixture
+def _without_starts() -> Generator[None]:
+    """Only evaluate. test_start.py covers what the schedule starts."""
+    with patch.object(MowSenseCoordinator, "_act_on_schedule"):
+        yield
+
+
+@pytest.mark.usefixtures("_without_starts")
 async def test_triggers(hass: HomeAssistant, freezer: Any, world: Any) -> None:
     """It evaluates at the start, every 5 minutes, and soon after a change."""
     updates: list[int] = []
@@ -492,6 +504,7 @@ async def test_triggers(hass: HomeAssistant, freezer: Any, world: Any) -> None:
     assert await after(300) == 4
 
 
+@pytest.mark.usefixtures("_without_starts")
 async def test_changed_weather_source_is_used(hass: HomeAssistant, world: Any) -> None:
     world.coordinator.async_start()
     await _settle(hass)

@@ -38,7 +38,7 @@ The setup needs no `sudo` and writes nothing outside the repo:
 - `scripts/check.sh` downloads the standalone Linux uv 0.14.0 to `.tools/`, checks its checksum, and points uv's Python, cache and environment (`.venv-wsl`) at git-ignored folders in the repo. It creates whatever is missing.
 - Run all Python checks in WSL. Importing `custom_components.mowsense.engine` also imports the package's `__init__.py`, so even the pure tests need HA installed.
 - Run all frontend commands on the Windows host. Set `npm_config_cache` as shown below to keep npm's cache in the repo.
-- The first install takes about 6 minutes, because `/mnt/c` is slow; use a long timeout or the background. After that, the step 1 tests take about 40 seconds and lint and docs a few seconds.
+- The first install takes about 6 minutes, because `/mnt/c` is slow; use a long timeout or the background. After that, lint and docs take a few seconds. The tests are slow for the same reason; see the limits below.
 - `.gitattributes` keeps scripts and the built bundle on LF, since the host has `core.autocrlf=true`.
 - To add a Python dependency, edit `pyproject.toml`, then run `scripts/check.sh lock`. For npm, run `npm install` from inside `frontend/`; `npm --prefix frontend install` fails on Windows.
 
@@ -54,6 +54,24 @@ Correct these commands here and in `CLAUDE.md` if they change.
 | Frontend | `export npm_config_cache="$PWD/.tools/npm-cache"`, `npm --prefix frontend ci`, then `npm --prefix frontend run typecheck` and `npm --prefix frontend run build` |
 | Bundle is current | `git diff --exit-code -- custom_components/mowsense/frontend` after a build |
 
+#### Time limits
+
+A command without a limit, or one that hides its output, looks the same as a hang. Step 3 was once stopped for that reason: a 12-minute test run was piped through `tail`, which prints nothing until the end.
+
+- `check.sh` stops any check after `CHECK_TIMEOUT_S` seconds (default 900) and gives it no terminal input. It runs the tests in `PYTEST_WORKERS` processes (default 8).
+- `pyproject.toml` makes a stuck test print its stack after 60 s and fail after 150 s.
+- Agents must also limit the WSL call itself, and write to a log in the git-ignored `.tools/logs/` instead of piping into `tail`:
+
+    ```bash
+    mkdir -p .tools/logs
+    MSYS_NO_PATHCONV=1 timeout -k 10 170 wsl -d Ubuntu -- env CHECK_TIMEOUT_S=160 \
+      bash scripts/check.sh test -q tests/test_drain.py </dev/null > .tools/logs/test.log 2>&1
+    tail -20 .tools/logs/test.log
+    ```
+
+- Agent shells move a command to the background after 180 s, and the whole suite takes about 3 minutes. Run new test files one at a time first. Then run the suite in two parts of under 2 minutes: once with `--ignore=tests/test_session.py --ignore=tests/test_invariants.py`, and once with only those two files.
+- If a limit is reached, find out why before running the command again. Do not poll with `sleep`.
+
 `scripts/check.sh lint --fix` applies automatic fixes. hassfest and HACS validation run only in GitHub Actions, since docker is not available locally.
 
 ## Module boundaries and shared interfaces
@@ -67,12 +85,13 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 | `engine/` | Step 2 | Pure functions on values and timezone-aware datetimes. No HA imports, I/O or clock reads. Compare and subtract datetimes in UTC, because Python ignores DST between two local times |
 | `engine/gates.py` | Step 2 | `evaluate(facts, start_type) -> GateResult` with ordered `Blocker` items (§8 names, from `BlockerReason` in `const.py`), `first`, `ready`, `ready_except_vision`, `has(reason)`, `warnings` and `dry_run`. `GateFacts` holds the set of failing `BlockerReason`s and `dry_run`; the coordinator collects it. `StartType` (from `models.py`): `SCHEDULED`, `FORCE_BYPASS_WEATHER`, `FORCE_BYPASS_ALL`, `JUST_MOW` |
 | `weather/` | Step 2 | `WeatherProvider` protocol: `async_get_snapshot()` (current values, hourly forecast, timestamp) and `async_get_history(start, end)`, which returns `WeatherHour` records. All values are metric and in UTC |
-| `coordinator.py` | Step 2, extended in 3 | `MowSenseCoordinator`: evaluation, debounce and a per-zone `ZoneSnapshot` (in `snapshots`) for entities and the panel; `async_add_listener` reports each evaluation. `next_in_line` and `vision_check_due` tell step 3 what to check or start. `_vision_passed_at` holds passed vision checks and stays empty until step 3. From step 3 it also holds the command facade below |
-| Command facade | Step 3 | Coordinator methods used by entities, services, notification taps and the panel alike: `async_request_start(zone_id, start_type, origin)`, `async_skip_today`, `async_reset_growth`, `async_record_full_mow`, `async_log_product`, `async_clear_product`, `async_resume_session`, `async_assign_manual_mow`, `async_set_switch`, `async_test_passage` |
-| `control/actuator.py` | Step 3 | `async_execute(command, *, session_id=None, allow_during_dry_run_drain=False) -> ActuationResult` (`SENT`, `SIMULATED`, `REFUSED`, `FAILED`). `command` has a kind (`START`, `DOCK`, `PAUSE`, `RESUME`, `GO_TO`, `OPEN_PASSAGE`, `CLOSE_PASSAGE`) and a target. Nothing else calls a mower, cover or custom action |
-| `VisionGate` in `vision/__init__.py` | Step 3 defines, step 5 implements | `async_check(zone_id, start_type) -> VisionOutcome`. Until step 5, `UnavailableVisionGate` reports a failure, so the zone's failure policy applies |
+| `coordinator.py` | Step 2, extended in 3 | `MowSenseCoordinator`: evaluation, debounce and a per-zone `ZoneSnapshot` (in `snapshots`) for entities and the panel; `async_add_listener` reports each evaluation. `next_in_line` and `vision_check_due` tell step 3 what to check or start. `_vision_passed_at` holds passed vision checks. It applies vision results and the failure policy, starts scheduled mows, and holds the command facade below |
+| Command facade | Step 3 | Coordinator methods used by entities, services, notification taps and the panel alike: `async_request_start(zone_id, start_type, origin) -> StartResult` (`accepted`, `blockers`, `warnings`), `async_skip_today`, `async_reset_growth`, `async_record_full_mow`, `async_log_product`, `async_clear_product`, `async_resume_session`, `async_assign_manual_mow`, `async_set_switch(SwitchName, on, zone_id)`, `async_test_passage(passage_id, open_it=...)`. Unknown targets raise `ServiceValidationError` with a translated message |
+| `control/session.py` | Step 3 | `SessionManager`, in `coordinator.sessions`. The session is `state.data.session`; its record holds everything a restart needs. Only the facade and the coordinator call it |
+| `control/actuator.py` | Step 3 | `async_execute(command, *, session_id=None, allow_during_dry_run_drain=False, guard=None) -> ActuationResult` (`SENT`, `SIMULATED`, `REFUSED`, `FAILED`). `command` has a kind (`START`, `DOCK`, `PAUSE`, `RESUME`, `GO_TO`, `OPEN_PASSAGE`, `CLOSE_PASSAGE`) and a target. `guard` is asked last, right before the call. `SENT` means that the call was made, not that it worked. Nothing else calls a mower, cover or custom action |
+| `VisionGate` in `vision/__init__.py` | Step 3 defines, step 5 implements | `async_check(zone_id, start_type) -> VisionOutcome`. The outcome is `CLEAR`, `OBSTACLE` or `FAILED`, and the coordinator applies the day flags and the failure policy. Until step 5, `UnavailableVisionGate` reports a failure. Step 5 adds waiting for light |
 | `VisionProvider` in `vision/__init__.py` | Step 5 | Exactly as in §12. Only `vision/checker.py` calls it |
-| `EventSink` in `notify.py` | Step 3 defines, step 5 implements | `async_emit(MowSenseEvent)` with type, zone, urgency, `simulated` and data. Step 3 supplies an implementation that only writes the decision log |
+| `EventSink` in `notify.py` | Step 3 defines, step 5 implements | `async_emit(MowSenseEvent)` with type, code, zone, urgency, `simulated` and data. Types match the routes in `NotificationSettings`, plus `RESUME_PROMPT` for the Resume button, which step 5 must route. Step 3 supplies an implementation that only writes the decision log |
 | `http.py` | Step 5, extended in 6 | Step 5: snapshot view and signed URLs. Step 6: static bundle and panel registration |
 | `websocket_api.py` | Step 6 | The whole panel API (listed in step 6). It calls the facade and `ConfigStore` and holds no business logic |
 
@@ -143,33 +162,34 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 
 ### Deliverables
 
-- [ ] `control/actuator.py`: the only route for real service calls, with the §2 drain checks (a session is real once it has sent any real command, Q1), templated start and override actions, and `go_to_x`.
-- [ ] `control/session.py`: the §9 state machine, start confirmation, completion and partial credit, recharge, interruptions, "respect it for the day", draining, manual mow detection, simulated sessions and restart recovery. Only its teardown code may pass `allow_during_dry_run_drain=True`.
-- [ ] `control/passages.py`: open and confirm, transit close, reopen on return, safe closing, charging settings, mower-unavailable option, contact inversion, and the passage test (which also obeys safe closing).
-- [ ] `control/occupancy.py`: rules, resume behaviour, time limits, unavailable sensors.
-- [ ] `coordinator.py`: the scheduled start loop, immediate handling of session events, and the command facade.
-- [ ] `VisionGate` with `UnavailableVisionGate`, and `EventSink` with the decision-log implementation.
-- [ ] Decision log entries for evaluations, commands (real, simulated or refused) and session changes, with expiry by the history retention setting.
-- [ ] Separate simulated growth and `last_mow`, discarded when `dry_run` turns off.
+- [x] `control/actuator.py`: the only route for real service calls, with the §2 drain checks (a session is real once it has sent any real command, Q1), templated start and override actions, and `go_to_x`.
+- [x] `control/session.py`: the §9 state machine, start confirmation, completion and partial credit, recharge, interruptions, "respect it for the day", draining, manual mow detection, simulated sessions and restart recovery. Only its teardown code may pass `allow_during_dry_run_drain=True`.
+- [x] `control/passages.py`: open and confirm, transit close, reopen on return, safe closing, charging settings, mower-unavailable option, contact inversion, and the passage test (which also obeys safe closing).
+- [x] `control/occupancy.py`: rules, resume behaviour, time limits, unavailable sensors.
+- [x] `coordinator.py`: the scheduled start loop, immediate handling of session events, and the command facade.
+- [x] `engine/records.py` (added): full, partial and simulated credit, Record as Full Mow and reset.
+- [x] `VisionGate` with `UnavailableVisionGate`, and `EventSink` with the decision-log implementation.
+- [x] `decision_log.py` (added): entries for evaluations (when the blockers of a zone change), commands (real, simulated or refused) and session changes, with expiry by the history retention setting.
+- [x] Separate simulated growth and `last_mow`, discarded when `dry_run` turns off.
 
 ### Checks
 
-- [ ] **R1 / K1** With a fake vision gate returning "clear", a zone with `auto_mow` off never starts.
-- [ ] **R2 / K2** `dry_run` blocks every command kind outside a drain, while evaluation, logs and events continue; turned on mid-mow, the real session docks and its passages finish first.
-- [ ] **R3** The drain flag is refused for the wrong session, a session not in `DRAINING`, a simulated session, and any start, resume or `go_to_x`.
-- [ ] **R5 / K4** No start before passages are confirmed open; timeout aborts, closes opened passages and emits an urgent event.
-- [ ] **R6** Passages reopen on `returning`, `paused` and `error`, and never close in those states.
-- [ ] **R9** A single Force Mow ignores `skipped_today`, and the flag is still set afterwards.
-- [ ] **R10** No vision check runs while another scheduled check fails.
-- [ ] **R12** Partial runs leave `last_mow` unchanged; full mows, Record as Full Mow and `reset_growth` update it.
-- [ ] **R16** Passages stay open while recharging by default, and contact inversion works.
-- [ ] **R17** Auto-resume from the dock runs the full start sequence.
-- [ ] **R21** Restart during each session state, including `DRAINING` and an unknown mower state.
-- [ ] A drain from each active state, including after a passage has really opened but before the mower starts: the passage is closed (Q1).
-- [ ] Every row of the §9 interruption table, for scheduled and forced runs; Just Mow sends only the start action.
-- [ ] Just Mow is rejected with `session_active` while a session is active or draining (Q2). Both Force types are rejected unless the mower is docked and available (Q3).
-- [ ] A test that no module outside `control/actuator.py` calls mower, cover or custom actions.
-- [ ] Common checks pass.
+- [x] **R1 / K1** With a fake vision gate returning "clear", a zone with `auto_mow` off never starts.
+- [x] **R2 / K2** `dry_run` blocks every command kind outside a drain, while evaluation, logs and events continue; turned on mid-mow, the real session docks and its passages finish first.
+- [x] **R3** The drain flag is refused for the wrong session, a session not in `DRAINING`, a simulated session, and any start, resume or `go_to_x`.
+- [x] **R5 / K4** No start before passages are confirmed open; timeout aborts, closes opened passages and emits an urgent event.
+- [x] **R6** Passages reopen on `returning`, `paused` and `error`, and never close in those states.
+- [x] **R9** A single Force Mow ignores `skipped_today`, and the flag is still set afterwards.
+- [x] **R10** No vision check runs while another scheduled check fails.
+- [x] **R12** Partial runs leave `last_mow` unchanged; full mows, Record as Full Mow and `reset_growth` update it.
+- [x] **R16** Passages stay open while recharging by default, and contact inversion works.
+- [x] **R17** Auto-resume from the dock runs the full start sequence.
+- [x] **R21** Restart during each session state, including `DRAINING` and an unknown mower state.
+- [x] A drain from each active state, including after a passage has really opened but before the mower starts: the passage is closed (Q1).
+- [x] Every row of the §9 interruption table, for scheduled and forced runs; Just Mow sends only the start action.
+- [x] Just Mow is rejected with `session_active` while a session is active or draining (Q2). Both Force types are rejected unless the mower is docked and available (Q3).
+- [x] A test that no module outside `control/actuator.py` calls mower, cover or custom actions.
+- [x] Common checks pass.
 - [ ] **(manual)** Verify while building: whether a dock command cancels the mower's own pending resume while charging.
 
 **Deferred:** HA entities and services (step 4), the real vision check and sending notifications (step 5). Asking which zone was mowed only emits an event here.
@@ -312,3 +332,26 @@ Small gaps in the spec, settled here so that each step makes the same choice:
 - **Priority.** The zone with the highest ratio among those within 15 minutes of their planned start is next, even if a lower one could start a few minutes sooner. A zone waiting for light is passed over.
 - **Next mow** is an estimate that assumes growth stays as it is, so a zone below its target shows the date of its maximum interval.
 - **Open-Meteo** is asked at most every 15 minutes, or 5 minutes after a failure.
+- **Forced starts** are tried once. If a check fails, they are rejected with the reasons, and do not wait for it to pass.
+- **Failed starts.** After a start that failed or was not confirmed, the schedule does not try the zone again that day (`partial_mow_today`). The same goes for a passage that did not open (`passage_not_confirmed`). A person can try again at once.
+- **Late starts.** A mower may still leave after an unconfirmed start, so its passages stay open for at least 2 min after the start action. If it leaves while the session is still closing, the mow continues as a normal one.
+- **All passages on the route** are opened and later closed, including one that was already open. Only one that already reports open after a reversed command must settle for 10 s first.
+- **Passages open early** on the way home: as soon as MowSense sends the dock command, and not only when the mower reports `returning`.
+- **After a pause at a closed passage**, MowSense sends the mower on by itself once the passage is open: home if it was returning, back to work if it was leaving.
+- **Safe closing** allows closing only while the mower reports `docked` or `mowing`. `idle` and unknown states count as unsafe. With a mower-passed sensor, a passage waits for the sensor and is not closed by the timer, except after a resume.
+- **Several occupancy rules.** `dock` wins over `go_to`, which wins over `pause`. Resuming uses the longest clear time, the shortest maximum pause, and asks if any of the rules asks. If a `go_to` action fails, the mower is paused instead.
+- **Occupied again.** If the mower starts moving during a hold while the area is occupied, the rule runs again. After an unconfirmed resume, MowSense does not try again by itself, and the maximum pause still applies.
+- **Resuming a mow** checks the global switches, occupancy and the dock, plus rain and blockouts for a scheduled one. The window and growth no longer matter.
+- **Recharge limit.** A mow that ends after 3 h of charging counts as not interrupted, so the zone does not start over that day.
+- **A person starts the mower** while a session is ending: the finished run is credited, and the new mow is a manual one. MowSense keeps the passages that it opened open until the mower is home.
+- **Manual mows** never set `stopped_by_person_today`, but a partial one sets `partial_mow_today`. Without a zone the run is kept until someone assigns it, at most the last 10.
+- **Just Mow** also gets a start confirmation alert, which is not a command.
+- **Mowing time across a restart.** If the mower is still mowing afterwards, the time in between counts. If it is docked, only the time that was seen counts.
+- **Restart during a hold.** The area must be clear for the full time again before the mow resumes.
+- **Mower unavailable.** The alert is sent after 2 min with or without a session. Passages open only for a session that uses them, and not before the mower has reported once after a restart.
+- **Passage test** is refused during any session.
+- **Leaving during a drain.** A mower that starts mowing while a session is draining is sent home again, even if a person started it.
+- **Restart before the start action.** The start is given up and its passages are closed. Only a mow that waits for occupancy to clear may start the mower again after a restart.
+- **Obstacle check without an answer.** Step 3 sets no time limit on `VisionGate`, so a forced start waits for it in `CHECKING`. Step 5 must make sure that it always returns.
+- **Real mow during a dry run.** It ends a simulated session and changes the real values.
+- **Custom actions** may take longer than 10 s and then continue in the background. Start, resume and go-to actions that are still running are stopped when a drain begins, `dry_run` turns on or a start fails.

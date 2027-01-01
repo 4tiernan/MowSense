@@ -76,6 +76,21 @@
     }
   },
   "exceptions": {
+    "invalid_days": {
+      "message": "The countdown must be more than 0 and at most 365 days."
+    },
+    "nothing_to_resume": {
+      "message": "No mow is waiting to resume."
+    },
+    "unknown_passage": {
+      "message": "This passage does not exist."
+    },
+    "unknown_run": {
+      "message": "This mow does not exist or was already assigned."
+    },
+    "unknown_zone": {
+      "message": "This zone does not exist."
+    },
     "config_missing": {
       "message": "The MowSense settings file is missing."
     },

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Run the Python checks on Linux or WSL: check.sh {setup|test|lint|docs|all} [args]
+# Every check has a time limit and reads nothing from the terminal. Set CHECK_TIMEOUT_S
+# to change the limit, and PYTEST_WORKERS (0 for none) to run fewer tests at once.
 # uv, Python, caches and the virtual environment stay in git-ignored repo folders.
 set -euo pipefail
 
@@ -23,29 +25,31 @@ ensure_uv() {
   tmp="$ROOT/.tools/download"
   rm -rf "$tmp"
   mkdir -p "$tmp" "$(dirname "$UV")"
-  curl -fsSL -o "$tmp/$name.tar.gz" "$url/$name.tar.gz"
-  curl -fsSL -o "$tmp/$name.tar.gz.sha256" "$url/$name.tar.gz.sha256"
+  curl -fsSL --max-time 300 -o "$tmp/$name.tar.gz" "$url/$name.tar.gz"
+  curl -fsSL --max-time 300 -o "$tmp/$name.tar.gz.sha256" "$url/$name.tar.gz.sha256"
   (cd "$tmp" && sha256sum -c "$name.tar.gz.sha256")
   tar -xzf "$tmp/$name.tar.gz" -C "$tmp"
   mv "$tmp/$name/uv" "$UV"
   rm -rf "$tmp"
 }
 
-run() { "$UV" run --locked --no-progress "$@"; }
+limited() { timeout -k 10 "${CHECK_TIMEOUT_S:-900}" "$@" </dev/null; }
+run() { limited "$UV" run --locked --no-progress "$@"; }
+run_tests() { run pytest -p no:cacheprovider -n "${PYTEST_WORKERS:-8}" "$@"; }
 
 command="${1:-all}"
 shift || true
 ensure_uv
 
 case "$command" in
-  setup) "$UV" sync --locked --no-progress ;;
-  lock) "$UV" lock --no-progress "$@" ;;
-  test) run pytest -p no:cacheprovider "$@" ;;
+  setup) limited "$UV" sync --locked --no-progress ;;
+  lock) limited "$UV" lock --no-progress "$@" ;;
+  test) run_tests "$@" ;;
   lint) run ruff check . "$@" ;;
   docs) run mkdocs build --strict "$@" ;;
   all)
     run ruff check .
-    run pytest -p no:cacheprovider
+    run_tests
     run mkdocs build --strict
     ;;
   *)

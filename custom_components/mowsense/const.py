@@ -27,6 +27,15 @@ DIR_LAST_CHECK: Final = "last_check"
 ISSUE_CONFIG_MISSING: Final = "config_missing"
 
 
+class SwitchName(StrEnum):
+    """Switches that the command facade can set."""
+
+    DRY_RUN = "dry_run"
+    MASTER_ENABLE = "master_enable"
+    VACATION_PAUSE = "vacation_pause"
+    AUTO_MOW = "auto_mow"  # of one zone
+
+
 class BlockerReason(StrEnum):
     """Stable names of the checks that can block a mow (spec section 8)."""
 

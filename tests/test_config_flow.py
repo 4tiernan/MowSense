@@ -46,7 +46,9 @@ async def test_weather_entity(
     assert config.ollama.url == "http://ollama.local:11434"
 
 
-async def test_open_meteo(hass: HomeAssistant, hass_storage: dict[str, Any]) -> None:
+async def test_open_meteo(
+    hass: HomeAssistant, hass_storage: dict[str, Any], no_open_meteo: None
+) -> None:
     result = await _submit_user(hass, weather_source="open_meteo")
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "open_meteo"

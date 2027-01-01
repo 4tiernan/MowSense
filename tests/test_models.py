@@ -23,6 +23,8 @@ from custom_components.mowsense.models import (
     MowSenseConfig,
     MowSenseHistory,
     MowSenseState,
+    Passage,
+    PassageRun,
     ReferenceMeta,
     SessionPhase,
     SnapshotMeta,
@@ -139,7 +141,15 @@ def test_state_and_history_round_trip() -> None:
             simulated=False,
             started_at=NOW,
             phase_since=NOW,
-            opened_passage_ids=["gate"],
+            passages=[
+                PassageRun(
+                    passage=Passage(
+                        id="gate", name="Gate", cover_entity_id="cover.gate"
+                    ),
+                    open=True,
+                    commanded_at=NOW,
+                )
+            ],
         ),
         alerts=[Alert(zone_id="front", created_at=NOW)],
     )

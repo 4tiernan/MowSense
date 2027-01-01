@@ -773,6 +773,55 @@ class SessionPhase(StrEnum):
     DRAINING = "draining"
 
 
+class CommandKind(StrEnum):
+    """Everything the actuator can do."""
+
+    START = "start"
+    DOCK = "dock"
+    PAUSE = "pause"
+    RESUME = "resume"
+    GO_TO = "go_to"
+    OPEN_PASSAGE = "open_passage"
+    CLOSE_PASSAGE = "close_passage"
+
+
+class GateHold(StrEnum):
+    """Which way a mower was going when MowSense paused it at a closed passage."""
+
+    OUTBOUND = "outbound"
+    HOMEBOUND = "homebound"
+
+
+@dataclass(slots=True, kw_only=True)
+class PassageRun(Record):
+    """What a session did with one passage.
+
+    It keeps its own copy of the settings, so that deleting a passage during a mow
+    cannot leave it open.
+    """
+
+    passage: Passage
+    open: bool | None = None  # the last command; None forces a new one
+    commanded_at: datetime | None = None  # None if it was never operated
+    confirmed: bool = False  # the last command was seen to have worked
+    alerted: bool = False  # people were told that it did not
+    reversed: bool = False  # the last command undid an earlier one
+    passed_at: datetime | None = None  # when the mower-passed sensor triggered
+
+
+@dataclass(slots=True, kw_only=True)
+class OccupancyHold(Record):
+    """A mow interrupted by occupancy rules, which may resume."""
+
+    since: datetime
+    rule_ids: list[str]  # every rule that was active during the hold
+    action: OccupancyAction
+    go_to_action_id: str | None = None
+    clear_since: datetime | None = None
+    prompted: bool = False  # people were asked to press Resume
+    resume_failed: bool = False
+
+
 @dataclass(slots=True, kw_only=True)
 class ActiveSession(Record):
     """The current mow, kept so that it survives a restart."""
@@ -784,8 +833,38 @@ class ActiveSession(Record):
     simulated: bool
     started_at: datetime
     phase_since: datetime
-    mowed_s: float = _number(0, math.inf, 0.0)  # before the current mowing phase
-    opened_passage_ids: list[str] = field(default_factory=list)
+    # Whether any real command was sent, which is what a drain may clean up after.
+    real_command: bool = False
+    passages: list[PassageRun] = field(default_factory=list)  # in route order
+    # A mower command that is decided but not sent yet.
+    pending: CommandKind | None = None
+    start_sent_at: datetime | None = None  # until the mower reports mowing
+    dock_sent_at: datetime | None = None
+    resume_sent_at: datetime | None = None  # until the mower reports mowing
+    docked_since: datetime | None = None
+    mowed_s: float = _number(0, math.inf, 0.0)  # before the current stretch of mowing
+    mowing_since: datetime | None = None
+    mowing_seen_at: datetime | None = None
+    low_battery_return: bool | None = None  # None until the mower returns
+    hold: OccupancyHold | None = None
+    gate_hold: GateHold | None = None
+    stopped_by_person: bool = False
+    mower_error: bool = False  # since the mower last mowed
+    end_reason: str | None = None  # why MowSense is ending the mow early
+    interrupted: bool = False  # MowSense ended it, so the zone may run again today
+    started: bool = False  # the mower has mowed
+    start_failed: bool = False
+    credited: bool = False  # the run is already in the zone's records
+    simulated_mower: str | None = None  # the pretended mower state
+
+
+@dataclass(slots=True, kw_only=True)
+class UnassignedRun(Record):
+    """A finished manual mow of which the zone is not known yet."""
+
+    id: str
+    ended_at: datetime
+    duration_min: float = _number(0, math.inf)
 
 
 @dataclass(slots=True, kw_only=True)
@@ -816,6 +895,9 @@ class ZoneState(Record):
     obstacle_blocked_on: date | None = None
     vision_failed_on: date | None = None
     partial_mow_on: date | None = None
+    passage_failed_on: date | None = None
+    # Partial runs in a row that MowSense did not interrupt.
+    partial_runs: int = _number(0, math.inf, 0)
 
     def _validate(self, path: str) -> None:
         at = _join(path, "recent_durations_min")
@@ -866,6 +948,7 @@ class MowSenseState(Record):
 
     zones: dict[str, ZoneState] = field(default_factory=dict)
     session: ActiveSession | None = None
+    unassigned_runs: list[UnassignedRun] = field(default_factory=list)
     stopped_by_person_on: date | None = None
     alerts: list[Alert] = field(default_factory=list)
     weather_at: datetime | None = None  # when wetness was last calculated

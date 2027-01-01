@@ -91,7 +91,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: MowSenseConfigEntry) -> 
         hass.config_entries.async_update_entry(entry, data={})
     ir.async_delete_issue(hass, DOMAIN, ISSUE_CONFIG_MISSING)
 
-    coordinator = MowSenseCoordinator(hass, config, state)
+    coordinator = MowSenseCoordinator(hass, config, state, history)
     entry.runtime_data = MowSenseData(
         config=config, state=state, history=history, coordinator=coordinator
     )
