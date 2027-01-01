@@ -33,17 +33,43 @@ stop() {
 # The same versions as in the tests.
 locked() { awk -v n="$1" '$0 == "name = \"" n "\"" { getline; gsub(/version = |"/, ""); print; exit }' uv.lock; }
 
+# The web interface needs the voice assistant's packages, even if nobody uses it. They
+# have to be compiled. The compiler is a Python package, so it needs no administrator.
+install_voice() {
+  local uv="$1" tools="$HOME_DIR/compiler" kind
+  local manifest="import json, homeassistant.components as c, pathlib
+file = pathlib.Path(c.__path__[0], 'assist_pipeline', 'manifest.json')
+print(*json.loads(file.read_text())['requirements'])"
+  "$uv" venv --clear --quiet --python 3.14 "$tools"
+  "$uv" pip install --quiet --python "$tools/bin/python" ziglang
+  for kind in cc c++; do
+    cat > "$tools/$kind" <<END
+#!/usr/bin/env bash
+# zig does not know --exclude-libs, which only hides symbols.
+args=()
+for arg in "\$@"; do [[ "\$arg" == *--exclude-libs* ]] || args+=("\$arg"); done
+exec "$tools/bin/python" -m ziglang $kind "\${args[@]}"
+END
+    chmod +x "$tools/$kind"
+  done
+  # shellcheck disable=SC2046 # several requirements
+  PATH="$tools:$PATH" CC="$tools/cc" CXX="$tools/c++" \
+    "$uv" pip install --quiet --python "$VENV/bin/python" \
+    $("$VENV/bin/python" -W ignore -c "$manifest")
+}
+
 install() {
   local version
   version="$(locked homeassistant)"
-  [[ -f "$HOME_DIR/version" && "$(cat "$HOME_DIR/version")" == "$version" ]] && return
+  [[ -f "$HOME_DIR/version" && "$(cat "$HOME_DIR/version")" == "$version with voice" ]] && return
   local uv
   uv="$(ls "$ROOT"/.tools/uv-*/uv 2>/dev/null | tail -1 || true)"
   [[ -x "$uv" ]] || { echo "Run scripts/check.sh setup first." >&2; exit 1; }
   echo "Installing Home Assistant $version. This happens once per version..."
   "$uv" venv --clear --quiet --python 3.14 "$VENV"
   "$uv" pip install --quiet --python "$VENV/bin/python" "homeassistant==$version"
-  echo "$version" > "$HOME_DIR/version"
+  install_voice "$uv"
+  echo "$version with voice" > "$HOME_DIR/version"
 }
 
 case "${1:-run}" in
@@ -73,6 +99,7 @@ case "${1:-run}" in
       while kill -0 "$child" 2>/dev/null; do code=0; wait "$child" || true; done
       [[ "$code" == 100 ]] || break # 100: a restart was asked for in Home Assistant
     done
+    exit # also if this file was edited in the meantime
     ;;
   *)
     echo "Usage: dev.sh [run|reset]" >&2

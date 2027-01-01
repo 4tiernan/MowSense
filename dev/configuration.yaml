@@ -16,14 +16,11 @@ logger:
   default: warning
   logs:
     custom_components.mowsense: debug
-  # Home Assistant always loads its voice assistant and tts, whose native parts are
-  # usually missing in WSL. Nothing here uses them.
+  # Native parts that are usually missing in WSL. Nothing here needs them.
   filters:
     haffmpeg.core: [ffmpeg]
     haffmpeg.tools: [FFmpeg]
     homeassistant.components.camera.img_util: [libturbojpeg]
-    homeassistant.setup: [assist_pipeline]
-    homeassistant.util.package: [pymicro-vad, pyspeex-noise]
     homeassistant.loader: [which has not been tested]
 
 mowsense_sim:
