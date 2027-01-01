@@ -30,30 +30,31 @@ Probed on 2027-01-01:
 | WSL2 `Ubuntu` | Ubuntu 24.04, x86_64, network access, git, curl, rsync, Python 3.12.3 |
 | Missing in WSL | uv, Python 3.14, `ensurepip` (so `python3 -m venv` fails), Node, gcc, ffmpeg. `sudo` needs a password, so `apt` is not available to agents |
 | `npm` in WSL | Resolves to the Windows copy under `/mnt/c`. Do not use it |
-| HA test harness | The newest `pytest-homeassistant-custom-component` is 0.13.375. It needs Python 3.14 and pins `homeassistant==2026.10.4` with Pillow 12.3.0. The newest HA is 2026.12.4, which needs Python 3.14.2 and Pillow 13.0.0 |
-| Dependency resolution | A dry run for Linux and Python 3.14.2 resolved 150 packages. All have wheels except `mock-open` and `pyric`, which are source-only. Neither the install nor a test run has been tried |
+| HA test harness | `pytest-homeassistant-custom-component` 0.13.375, the newest, pins `homeassistant==2026.10.4` with Pillow 12.3.0. The newest HA is 2026.12.4, with Pillow 13.0.0; it is not tested |
+| Dependency resolution | `uv.lock` installs and runs on Python 3.14.11. The test package leaves some of HA's own requirements unpinned, and newer ones break its fixtures, so `pyproject.toml` constrains them to the versions in HA's `package_constraints.txt`. Update those constraints together with the test package |
 
-Intended setup, which needs no `sudo` and writes nothing outside the repo:
+The setup needs no `sudo` and writes nothing outside the repo:
 
-- Put the standalone Linux uv binary (`uv-x86_64-unknown-linux-gnu.tar.gz` from the astral-sh/uv GitHub releases) in `.tools/`. Set `UV_PYTHON_INSTALL_DIR`, `UV_CACHE_DIR` and `UV_PROJECT_ENVIRONMENT` to git-ignored paths in the repo, so uv's Python 3.14, cache and `.venv-wsl` stay there too.
+- `scripts/check.sh` downloads the standalone Linux uv 0.14.0 to `.tools/`, checks its checksum, and points uv's Python, cache and environment (`.venv-wsl`) at git-ignored folders in the repo. It creates whatever is missing.
 - Run all Python checks in WSL. Importing `custom_components.mowsense.engine` also imports the package's `__init__.py`, so even the pure tests need HA installed.
-- Run all frontend commands on the Windows host.
-- The repo path contains a space and sits on `/mnt/c`, so quote paths and expect slow file access. If that makes tests unworkable, moving the environment into the WSL home directory is a change outside the repo: ask first.
-- The host has `core.autocrlf=true`. Shell scripts and the built bundle need LF through `.gitattributes`.
+- Run all frontend commands on the Windows host. Set `npm_config_cache` as shown below to keep npm's cache in the repo.
+- The first install takes about 6 minutes, because `/mnt/c` is slow; use a long timeout or the background. After that, the step 1 tests take about 40 seconds and lint and docs a few seconds.
+- `.gitattributes` keeps scripts and the built bundle on LF, since the host has `core.autocrlf=true`.
+- To add a Python dependency, edit `pyproject.toml`, then run `scripts/check.sh lock`. For npm, run `npm install` from inside `frontend/`; `npm --prefix frontend install` fails on Windows.
 
 ### Common checks
 
-Step 1 creates `scripts/check.sh` (runs inside WSL, sets the variables above, creates the environment if absent). These commands are the intended interface; correct them here and in `CLAUDE.md` if they change.
+Correct these commands here and in `CLAUDE.md` if they change.
 
 | Check | Run from the repo root in Git Bash |
 |---|---|
 | Tests | `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash scripts/check.sh test [pytest args]` |
 | Lint | `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash scripts/check.sh lint` (runs `ruff check .`) |
 | Docs | `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash scripts/check.sh docs` (runs `mkdocs build --strict`) |
-| Frontend | `npm --prefix frontend ci`, then `npm --prefix frontend run typecheck` and `npm --prefix frontend run build` |
+| Frontend | `export npm_config_cache="$PWD/.tools/npm-cache"`, `npm --prefix frontend ci`, then `npm --prefix frontend run typecheck` and `npm --prefix frontend run build` |
 | Bundle is current | `git diff --exit-code -- custom_components/mowsense/frontend` after a build |
 
-hassfest and HACS validation run only in GitHub Actions, since docker is not available locally.
+`scripts/check.sh lint --fix` applies automatic fixes. hassfest and HACS validation run only in GitHub Actions, since docker is not available locally.
 
 ## Module boundaries and shared interfaces
 
@@ -61,10 +62,10 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 
 | Interface | Owner | Contract |
 |---|---|---|
-| `models.py` | Step 1 | Typed records for everything in §3, with `to_dict`/`from_dict` and validation that raises `ValidationError` with a field path. No HA imports |
-| `store.py` | Step 1 | `ConfigStore`, `StateStore`, `HistoryStore`. `ConfigStore.async_update(mutator)` validates, saves and notifies listeners; it is the only way to change settings |
+| `models.py` | Step 1 | Typed records for everything in §3, with `to_dict`/`from_dict` and validation that raises `ValidationError` with a field path; `validated()` returns a checked copy. Creating a record directly does not validate it. New fields with a default need no migration. Holds the shared enums, including `StartType` and `SessionPhase`. No HA imports |
+| `store.py` | Step 1 | `ConfigStore`, `StateStore`, `HistoryStore`. `ConfigStore.async_update(mutator)` validates, saves and notifies listeners; it is the only way to change settings. The mutator edits a copy, and `data` is read-only. For state and history, edit `data` in place, then call `async_save()` (now, validated) or `async_schedule_save()` (within 30 s). All three are in `entry.runtime_data` (`MowSenseData`) |
 | `engine/` | Step 2 | Pure functions on values and timezone-aware datetimes. No HA imports, I/O or clock reads |
-| `engine/gates.py` | Step 2 | `evaluate(facts, start_type) -> GateResult` with ordered `Blocker` items (§8 names), `first`, `ready`, `ready_except_vision` and `warnings`. `StartType`: `SCHEDULED`, `FORCE_BYPASS_WEATHER`, `FORCE_BYPASS_ALL`, `JUST_MOW` |
+| `engine/gates.py` | Step 2 | `evaluate(facts, start_type) -> GateResult` with ordered `Blocker` items (§8 names, from `BlockerReason` in `const.py`), `first`, `ready`, `ready_except_vision` and `warnings`. `StartType` (from `models.py`): `SCHEDULED`, `FORCE_BYPASS_WEATHER`, `FORCE_BYPASS_ALL`, `JUST_MOW` |
 | `weather/` | Step 2 | `WeatherProvider` protocol: `async_get_snapshot()` (current values, hourly forecast, timestamp) and `async_get_history(start, end)` |
 | `coordinator.py` | Step 2, extended in 3 | `MowSenseCoordinator`: evaluation, debounce and a per-zone `ZoneSnapshot` for entities and the panel. From step 3 it also holds the command facade below |
 | Command facade | Step 3 | Coordinator methods used by entities, services, notification taps and the panel alike: `async_request_start(zone_id, start_type, origin)`, `async_skip_today`, `async_reset_growth`, `async_record_full_mow`, `async_log_product`, `async_clear_product`, `async_resume_session`, `async_assign_manual_mow`, `async_set_switch`, `async_test_passage` |
@@ -81,29 +82,29 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 
 ### Deliverables
 
-- [ ] `.gitignore`, `.gitattributes`, `pyproject.toml` with test, lint and docs dependency groups, `uv.lock`, pytest and ruff settings.
-- [ ] `scripts/check.sh` and a working WSL environment as described above. Update the verification commands in `CLAUDE.md`.
-- [ ] `manifest.json`, `const.py`, `hacs.json` (no `zip_release`). Set the minimum HA version and note the reason here.
-- [ ] `models.py`: mower, zone, passage, occupancy rule, blockouts, windows, notification and retention settings, active session, decision log entry, snapshot/reference/dataset metadata. Includes all spec defaults and validation: turf temperature order, interval rules, polygon range, point count and self-intersection.
-- [ ] `store.py`: the three stores with versions, migration functions and the APIs above.
-- [ ] `config_flow.py`: single entry; mower, weather source and optional Ollama URL. Rejects weather entities without hourly forecasts and explains what Open-Meteo sends.
-- [ ] `__init__.py`: one-time import from `entry.data`, repair issue when the config is missing, unload, and removal that keeps dataset images.
-- [ ] `strings.json` and `translations/en.json`, including all §8 blocker names.
-- [ ] `frontend/`: `package.json`, lockfile, strict TypeScript, bundler and a minimal `mowsense-panel` element, built to a committed bundle in `custom_components/mowsense/frontend/`.
-- [ ] `mkdocs.yml` (Material, task lists enabled) and a short `docs/index.md`, with this plan and the spec building under `--strict`.
-- [ ] `.github/workflows/`: tests, ruff, docs build, frontend type check and build with bundle comparison, hassfest and HACS validation; Pages deployment from `main`.
+- [x] `.gitignore`, `.gitattributes`, `pyproject.toml` with test, lint and docs dependency groups, `uv.lock`, pytest and ruff settings.
+- [x] `scripts/check.sh` and a working WSL environment as described above. Update the verification commands in `CLAUDE.md`.
+- [x] `manifest.json`, `const.py`, `hacs.json` (no `zip_release`). Minimum HA version: **2026.10.0**, the release series that the newest test package runs (2026.10.4). Nothing older can be tested here, and no API used so far needs anything newer.
+- [x] `models.py`: mower, zone, passage, occupancy rule, blockouts, windows, notification and retention settings, active session, decision log entry, snapshot/reference/dataset metadata. Includes all spec defaults and validation: turf temperature order, interval rules, polygon range, point count and self-intersection.
+- [x] `store.py`: the three stores with versions, migration functions and the APIs above.
+- [x] `config_flow.py`: single entry; mower, weather source and optional Ollama URL. Rejects weather entities without hourly forecasts and explains what Open-Meteo sends.
+- [x] `__init__.py`: one-time import from `entry.data`, repair issue when the config is missing, unload, and removal that keeps dataset images.
+- [x] `strings.json` and `translations/en.json`, including all §8 blocker names.
+- [x] `frontend/`: `package.json`, lockfile, strict TypeScript, bundler and a minimal `mowsense-panel` element, built to a committed bundle in `custom_components/mowsense/frontend/`.
+- [x] `mkdocs.yml` (Material, task lists enabled) and a short `docs/index.md`, with this plan and the spec building under `--strict`.
+- [x] `.github/workflows/`: tests, ruff, docs build, frontend type check and build with bundle comparison, hassfest and HACS validation; Pages deployment from `main`. Written but not yet run on GitHub (see the manual check below).
 
 ### Checks
 
-- [ ] **R18** Settings are read only from `mowsense.config` after first setup, including an interrupted first setup and the missing-config repair issue.
-- [ ] **R22** `strings.json` and `translations/en.json` match.
-- [ ] New-install defaults match §3, and a zone without a start action cannot enable `auto_mow`.
-- [ ] Store round trips, migrations and model validation, including out-of-range polygon coordinates.
-- [ ] Config flow: success, second entry refused, weather entity without hourly forecast refused.
-- [ ] Removal deletes stores, history and references, and keeps dataset images.
-- [ ] Verify while building: minimum HA version fixed from the APIs used.
-- [ ] Common checks pass.
-- [ ] **(manual)** All GitHub Actions jobs pass once the owner pushes.
+- [x] **R18** Settings are read only from `mowsense.config` after first setup, including an interrupted first setup and the missing-config repair issue.
+- [x] **R22** `strings.json` and `translations/en.json` match.
+- [x] New-install defaults match §3, and a zone without a start action cannot enable `auto_mow`.
+- [x] Store round trips, migrations and model validation, including out-of-range polygon coordinates.
+- [x] Config flow: success, second entry refused, weather entity without hourly forecast refused.
+- [x] Removal deletes stores, history and references, and keeps dataset images.
+- [x] Verify while building: minimum HA version fixed from the APIs used.
+- [x] Common checks pass.
+- [ ] **(manual)** All GitHub Actions jobs pass once the owner pushes. hassfest 2026.10.4 was run by hand on step 1 and passed. HACS validation is expected to fail until the repo has a README (step 7), a brand icon (not in any step yet), and a GitHub description and topics (owner). Pages must be set to deploy from GitHub Actions.
 
 **Deferred:** registering the sidebar panel (step 6), entities (step 4), image processing (step 5).
 

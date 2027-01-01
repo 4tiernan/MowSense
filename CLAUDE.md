@@ -46,7 +46,10 @@ hybrid vision detectors or mower-specific options) can be added cleanly later.
   obstacle detection is a convenience layer, not a safety-rated stop.
 
 ## Verification Commands
-# (Update these to match the actual repo tooling once scaffolded)
-- Tests: `pytest`
-- Lint: `ruff check .`
-- Docs: `mkdocs build --strict`
+Run from the repo root in Git Bash on Windows. On Linux, run `bash scripts/check.sh ...`
+directly. Setup details are in `docs/PLAN.md` (Development environment).
+- Tests (`pytest`): `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash scripts/check.sh test`
+- Lint (`ruff check .`): `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash scripts/check.sh lint`
+- Docs (`mkdocs build --strict`): `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash scripts/check.sh docs`
+- Frontend: `npm --prefix frontend ci`, then `npm --prefix frontend run typecheck` and
+  `npm --prefix frontend run build`. Commit the rebuilt bundle.

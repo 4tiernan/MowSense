@@ -1,0 +1,38 @@
+site_name: MowSense
+site_description: Automated lawn mowing for Home Assistant
+site_url: https://4tiernan.github.io/MowSense/
+repo_url: https://github.com/4tiernan/MowSense
+repo_name: 4tiernan/MowSense
+theme:
+  name: material
+  features:
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: green
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: green
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.superfences
+  - pymdownx.tasklist:
+      custom_checkbox: true
+validation:
+  anchors: warn
+  omitted_files: warn
+  unrecognized_links: warn
+nav:
+  - Home: index.md
+  - Specification: SPEC.md
+  - Build plan: PLAN.md

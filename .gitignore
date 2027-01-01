@@ -1,0 +1,29 @@
+# Local tooling (see docs/PLAN.md, Development environment)
+.tools/
+.venv*/
+.env
+.env.*
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Frontend
+node_modules/
+*.tsbuildinfo
+
+# MkDocs
+/site/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Claude Code local settings
+.claude/settings.local.json

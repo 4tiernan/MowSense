@@ -1,0 +1,100 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up MowSense",
+        "description": "Zones, schedules and everything else are set up in MowSense after this. It starts in dry-run mode, so your mower is not controlled until you turn that off.",
+        "data": {
+          "mower_entity_id": "Mower",
+          "weather_source": "Weather source",
+          "ollama_url": "Ollama URL (optional)"
+        },
+        "data_description": {
+          "mower_entity_id": "The lawn mower that MowSense controls.",
+          "weather_source": "Where weather conditions and the hourly forecast come from.",
+          "ollama_url": "Address of your local Ollama server, used for obstacle detection. Leave this empty if you do not use it."
+        }
+      },
+      "weather_entity": {
+        "title": "Weather entity",
+        "description": "Choose a weather entity that provides an hourly forecast.",
+        "data": {
+          "weather_entity_id": "Weather entity"
+        },
+        "data_description": {
+          "weather_entity_id": "MowSense reads current conditions and the hourly forecast from this entity."
+        }
+      },
+      "open_meteo": {
+        "title": "Use Open-Meteo",
+        "description": "Open-Meteo is an online service run by a third party. MowSense sends it your home coordinates, rounded to two decimals, to get weather data. Submit to agree and continue."
+      }
+    },
+    "error": {
+      "entity_not_found": "This entity does not exist.",
+      "invalid_url": "Enter a full address that starts with http:// or https://.",
+      "no_hourly_forecast": "This weather entity has no hourly forecast. Choose another one, or start again and select Open-Meteo."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "master_disabled": "MowSense is turned off",
+          "vacation_paused": "Paused for vacation",
+          "auto_mow_off": "Automatic mowing is off",
+          "start_action_missing": "No start action set",
+          "skipped_today": "Skipped today",
+          "stopped_by_person": "Stopped by a person today",
+          "obstacle_blocked_today": "Obstacle found today",
+          "vision_failed_today": "Obstacle check failed today",
+          "partial_mow_today": "Already partly mowed today",
+          "growth_below_target": "Grass is not long enough",
+          "min_interval": "Mowed too recently",
+          "outside_window": "Outside the mowing window",
+          "blockout": "Blockout or quiet hours",
+          "would_overrun_blockout": "Would run into a blockout",
+          "product_countdown": "Waiting after a lawn product",
+          "wet_lawn": "Lawn is too wet",
+          "raining": "Raining",
+          "rain_forecast": "Rain expected",
+          "frost": "Frost",
+          "weather_stale": "Weather data is missing or too old",
+          "occupied": "Lawn is occupied",
+          "occupancy_sensor_unavailable": "Occupancy sensor unavailable",
+          "session_active": "Another mow is active",
+          "mower_not_docked": "Mower is not docked",
+          "mower_unavailable": "Mower unavailable",
+          "battery_low": "Mower battery is low",
+          "battery_sensor_unavailable": "Battery sensor unavailable",
+          "vision_pending": "Waiting for the obstacle check",
+          "low_light": "Too dark for the obstacle check",
+          "passage_not_confirmed": "Passage not confirmed open"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "config_missing": {
+      "message": "The MowSense settings file is missing."
+    },
+    "storage_invalid": {
+      "message": "Stored MowSense data is not valid: {error}"
+    }
+  },
+  "issues": {
+    "config_missing": {
+      "title": "MowSense settings are missing",
+      "description": "MowSense cannot find its settings file `.storage/mowsense.config`, so it has stopped instead of continuing with default settings.\n\nRestore the file from a Home Assistant backup and restart Home Assistant. If you have no backup, remove the MowSense integration and add it again."
+    }
+  },
+  "selector": {
+    "weather_source": {
+      "options": {
+        "ha_entity": "Home Assistant weather entity",
+        "open_meteo": "Open-Meteo (online service)"
+      }
+    }
+  }
+}
