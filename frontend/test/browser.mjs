@@ -134,11 +134,17 @@ before(async () => {
   profile = await mkdtemp(join(process.env.BROWSER_PROFILES ?? tmpdir(), "mowsense-test-"));
   const flags = ["--headless=new", "--remote-debugging-port=0", "--no-first-run", "--disable-extensions"];
   if (process.env.CI) flags.push("--no-sandbox");
-  browser = spawn(path, [...flags, `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+  browser = spawn(path, [...flags, `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  let output = "";
+  browser.stderr.on("data", (data) => (output = (output + data).slice(-2000)));
   const portFile = join(profile, "DevToolsActivePort");
-  for (let i = 0; i < 200 && !existsSync(portFile); i++) await sleep(50);
-  await sleep(100);
-  const port = (await readFile(portFile, "utf8")).split("\n")[0];
+  // The first start on a busy CI machine can take much longer than 10 seconds.
+  let port;
+  for (const end = Date.now() + 45000; !port && Date.now() < end && browser.exitCode === null; await sleep(50)) {
+    const [line, path] = (await readFile(portFile, "utf8").catch(() => "")).split("\n");
+    if (path) port = line; // both lines are written
+  }
+  assert.ok(port, `The browser did not start (exit code ${browser.exitCode}): ${output.replaceAll("\n", " | ")}`);
   const targets = await (await fetch(`http://localhost:${port}/json`)).json();
   socket = new WebSocket(targets.find((item) => item.type === "page").webSocketDebuggerUrl);
   socket.onmessage = onMessage;
