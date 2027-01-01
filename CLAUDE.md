@@ -1,0 +1,52 @@
+## Project Goal
+Home Assistant custom integration for automated lawn mower scheduling, weather-based
+growth tracking, optional local AI obstacle detection, passage control, and a
+custom sidebar web GUI. Architecture should stay modular so new features (such as
+hybrid vision detectors or mower-specific options) can be added cleanly later.
+
+## Working Style
+- Use the `AskUserQuestion` tool whenever requirements, UX flows, defaults, or
+  edge cases are ambiguous before writing significant code.
+- Treat `docs/SPEC.md` as the source of truth for v1 features and math.
+- Focus on v1 scope without hard-coding limits that block future extensions.
+- Keep commits/changes clean; never commit tokens, IP addresses, or real snapshots.
+
+## Home Assistant Guardrails
+- Keep integration dependencies light (prefer Pillow over OpenCV, as HA OS
+  `musllinux` lacks wheels for `opencv-python-headless`).
+- Never block the event loop: run image processing, disk I/O, and dataset writes
+  through `hass.async_add_executor_job()`.
+- Persist config, polygons, clean references, and state using versioned
+  `homeassistant.helpers.storage.Store` (no loose JSON files in `/config`).
+- Use `homeassistant.util.dt` for timezone-aware timestamps.
+- Keep `strings.json` and `translations/en.json` in sync.
+- Target standard `lawn_mower.*` entities for state, dock, pause, and resume, with
+  optional templated overrides. Every zone requires its own explicit, templated
+  start action (no default or prefill).
+
+## Key Invariants (Cover with Unit Tests)
+- An AI "clear" result can NEVER override a disabled zone `auto_mow` switch.
+- `dry_run` blocks all real `lawn_mower.*` and `cover.*` actuation calls while
+  still running logs, evaluations, and simulated notifications. Sole exception: if
+  turned on mid-mow, the already-running session is docked and its passage sequence
+  completed before `dry_run` takes full effect.
+- Vision/camera timeouts obey the zone's fail-safe policy (default: fail closed).
+- Passage `cover` control must confirm `open` before mower transit; abort and
+  notify on timeout.
+- Polygon coordinates are stored normalized (`0.0–1.0`) so resolution changes
+  don't break zones.
+
+## Vision Architecture
+- v1 uses local Ollama via a pluggable `VisionProvider` interface so v2 can add
+  external HTTP detectors (e.g., YOLO/anomaly sidecar) in a hybrid pipeline.
+
+## Documentation
+- MkDocs Material docs in `/docs` deployed to GitHub Pages via GitHub Actions.
+- Clearly note that the project was vibe-coded with Claude Code and that AI
+  obstacle detection is a convenience layer, not a safety-rated stop.
+
+## Verification Commands
+# (Update these to match the actual repo tooling once scaffolded)
+- Tests: `pytest`
+- Lint: `ruff check .`
+- Docs: `mkdocs build --strict`
