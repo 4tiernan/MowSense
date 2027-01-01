@@ -1,6 +1,6 @@
 # MowSense v1 Build Plan
 
-This plan expands the build order in section 16 of `docs/SPEC.md` (the source of truth; "§" below means a section of it) into deliverables and checks. If the plan and the spec disagree, the spec wins, except for the [owner's decisions](#owners-decisions) recorded here.
+This plan expands the build order in section 16 of `docs/SPEC.md` (the source of truth; "§" below means a section of it) into deliverables and checks. If the plan and the spec disagree, the spec wins. It includes the [owner's decisions](#owners-decisions) recorded here.
 
 ## How to use this plan
 
@@ -12,7 +12,7 @@ This plan expands the build order in section 16 of `docs/SPEC.md` (the source of
 
 ## Owner's decisions
 
-Decided by the owner on 2027-01-01. They take precedence over the corresponding wording in `docs/SPEC.md`, which is unchanged. Do not settle new questions of this kind silently: stop and report them.
+Decided by the owner on 2027-01-01. `docs/SPEC.md` was updated to match on 2027-01-02; "Replaces" refers to its earlier wording. Do not settle new questions of this kind silently: stop and report them.
 
 | # | Question | Decision | Replaces | Used in |
 |---|---|---|---|---|

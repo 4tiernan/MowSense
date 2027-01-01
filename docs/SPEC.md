@@ -29,15 +29,20 @@ The mower is stored as a record with its own ID, and zones refer to that ID. Sup
 custom_components/mowsense/
   __init__.py  manifest.json  const.py  config_flow.py
   coordinator.py        # periodic evaluation, event listeners
+  settings.py           # changes to the configuration
   models.py  store.py   # typed records, versioned Store and migrations
   engine/               # pure Python, no HA imports
-    growth.py  wetness.py  gates.py  scheduler.py  turf.py
-  weather/              # WeatherProvider: ha_entities.py, open_meteo.py
-  vision/               # VisionProvider: ollama.py; preprocess.py, references.py, dataset.py
+    growth.py  wetness.py  gates.py  scheduler.py  turf.py  records.py
+  weather/              # WeatherProvider: ha_entities.py, open_meteo.py; resolver.py
+  vision/               # VisionProvider: ollama.py; checker.py, preprocess.py, images.py,
+                        # references.py, dataset.py
   control/              # actuator.py, session.py, passages.py, occupancy.py
-  notify.py  websocket_api.py  http.py
+  notify.py  alerts.py  delays.py  decision_log.py
+  websocket_api.py  http.py  services.py  services.yaml
+  entity.py  devices.py
   sensor.py  binary_sensor.py  switch.py  button.py  image.py
   strings.json  translations/en.json
+  brand/                # icon and logo
   frontend/             # built bundle
 frontend/               # Lit source
 tests/  docs/
@@ -57,7 +62,8 @@ While `dry_run` is on, the actuator logs every call as simulated and sends nothi
 
 - Only the session teardown code in `control/session.py` may pass `allow_during_dry_run_drain=True`. The default is `False`.
 - The flag is set only when teardown was caused by `dry_run` turning on, `master_enable` turning off or `vacation_pause` turning on mid-mow.
-- The actuator does not trust the flag alone. It also checks that the call belongs to the current session, that the session made a real start, that it is in `DRAINING`, and that the action is allowed.
+- The actuator does not trust the flag alone. It also checks that the call belongs to the current session, that the session is real, that it is in `DRAINING`, and that the action is allowed.
+- A session is real once it has sent any real command, including opening a passage. A drain can therefore close a passage that was opened before the mower started. Simulated sessions are always refused.
 - Allowed actions: dock the mower, close its passages, reopen its passages for the return trip, and pause the mower if a passage will not reopen **[assumed]**. Start, resume and `go_to_x` actions are never allowed.
 - The permission ends when the session ends. Any other use is refused and logged as an error.
 
@@ -294,6 +300,7 @@ A local rainfall sensor in mm/h is a rate. One in mm is a total, and a setting s
 |---|---|---|---|---|
 | `dry_run` blocks real commands | Yes | Yes | Yes | Yes |
 | `master_enable`, `vacation_pause` | Yes | Yes | Yes | – |
+| Start action is set | Yes | Yes | Yes | Yes |
 | `auto_mow` | Yes | – | – | – |
 | Growth, intervals, window | Yes | – | – | – |
 | Skipped, stopped or blocked for today | Yes | – (this run only) | – (this run only) | – |
@@ -303,11 +310,13 @@ A local rainfall sensor in mm/h is a rate. One in mm is a total, and a setting s
 | AI obstacle check, low light | Yes | Yes | – | – |
 | Occupancy | Yes | Yes | Yes | – |
 | Passage sequence | Yes | Yes | Yes | – |
-| Another session is active | Yes | Yes | Yes | – |
+| Mower docked and available | Yes | Yes | Yes | – |
+| Battery | Yes | – | – | – |
+| Another session is active or draining | Yes | Yes | Yes | Yes |
 
 - **Force starts** run as soon as their remaining checks pass. Bypass Weather/Growth takes its snapshot immediately, without the 15-minute lead. If it is too dark, the zone's failure policy applies at once.
 - **Skips survive a forced run.** A force start ignores `skipped_today`, "respect it for the day" and an obstacle block for that single run only. The flags are not cleared, so scheduled runs stay blocked for the rest of the day.
-- **Just Mow** sends the start action and nothing else. MowSense tracks the run for growth but sends no further commands, so it will not open a gate for the return trip. The panel warns about this.
+- **Just Mow** sends the start action and nothing else. It is rejected with `session_active` while any session is active or draining. MowSense tracks the run for growth but sends no further commands, so it will not open a gate for the return trip. The panel warns about this.
 - An AI "clear" result only satisfies the AI check. It can never stand in for another check, including `auto_mow`.
 
 `status` shows the first failing check in a fixed order, and its attributes list them all.
@@ -605,7 +614,7 @@ Image: the exact stitched image that was evaluated
 
 `obstacle_detected` is `unknown` before the first check and after a failed one, never `off`. A result stays until the next check, except that Mark as Clean sets it to `off`.
 
-**Services**: `force_mow`, `just_mow`, `skip_today`, `reset_growth`, `record_full_mow`, `log_product_application`, `clear_product_countdown`, `mark_clean_reference`, `test_vision`. Each targets a zone. `test_vision` is admin-only.
+**Services**: `force_mow`, `just_mow`, `skip_today`, `reset_growth`, `record_full_mow`, `log_product_application`, `clear_product_countdown`, `mark_clean_reference`, `test_vision`. Each targets a zone. Every signed-in user may call them, except `test_vision`, which is admin-only.
 
 ## 15. Sidebar panel
 
@@ -657,7 +666,7 @@ Every WebSocket and HTTP endpoint that runs Test Vision Now, or that changes sna
 
 ### Tooling
 
-`pytest`, `ruff check .`, `zensical build --strict`, and a frontend type check and build. GitHub Actions runs these plus hassfest and Marketplace validation, and deploys the Zensical docs to GitHub Pages. Python dependencies are Pillow (shipped with HA) and HA's own HTTP client.
+`pytest`, `ruff check .`, `zensical build --strict`, and a frontend type check, build, unit tests and browser tests of the panel in Chrome. GitHub Actions runs these plus hassfest and Marketplace validation, and deploys the Zensical docs to GitHub Pages. Python dependencies are Pillow (shipped with HA) and HA's own HTTP client.
 
 Docs state clearly that the project was vibe-coded with Claude Code, and repeat the AI safety note above.
 

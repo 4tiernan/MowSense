@@ -7,7 +7,8 @@ hybrid vision detectors or mower-specific options) can be added cleanly later.
 ## Working Style
 - Use the `AskUserQuestion` tool whenever requirements, UX flows, defaults, or
   edge cases are ambiguous before writing significant code.
-- Treat `docs/SPEC.md` as the source of truth for v1 features and math.
+- Treat `docs/SPEC.md` as the source of truth for v1 features and math. `docs/PLAN.md`
+  records the smaller choices made where the spec is silent.
 - Focus on v1 scope without hard-coding limits that block future extensions.
 - Keep commits/changes clean; never commit tokens, IP addresses, or real snapshots.
 
@@ -44,6 +45,8 @@ hybrid vision detectors or mower-specific options) can be added cleanly later.
 - Zensical docs (configured in `mkdocs.yml`) in `/docs` deployed to GitHub Pages via GitHub Actions.
 - Clearly note that the project was vibe-coded with Claude Code and that AI
   obstacle detection is a convenience layer, not a safety-rated stop.
+- Write "Marketplace", not "HACS" (renamed in Home Assistant 2026.11). `hacs.json` and the
+  `hacs/action` GitHub action keep their names.
 
 ## Verification Commands
 Run from the repo root in Git Bash on Windows. On Linux, run `bash scripts/check.sh ...`
@@ -53,3 +56,5 @@ directly. Setup details are in `docs/PLAN.md` (Development environment).
 - Docs (`zensical build --strict`): `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash scripts/check.sh docs`
 - Frontend: `npm --prefix frontend ci`, then `npm --prefix frontend run typecheck` and
   `npm --prefix frontend run build`. Commit the rebuilt bundle.
+- Panel tests: `npm --prefix frontend test` (unit) and
+  `npm --prefix frontend run test:browser` (needs Chrome).
