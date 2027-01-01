@@ -255,6 +255,7 @@ def _zone_status(data: MowSenseData, zone: Zone) -> dict[str, Any] | None:
     today = dt_util.as_local(dt_util.utcnow()).date()
     check, run = state.obstacle_check, state.last_run
     return {
+        "evaluated_at": _iso(snapshot.evaluated_at),
         "blockers": [item.reason.value for item in snapshot.scheduled.blockers],
         "next_mow": _iso(snapshot.next_mow),
         "growth_mm": round(snapshot.predicted_growth_mm, 2),
@@ -679,6 +680,14 @@ async def _zone_action(
                 raise ValidationError("run_id", "is required")
             await coordinator.async_assign_manual_mow(msg["run_id"], zone_id)
     return None
+
+
+@_command("evaluate")
+async def _evaluate(
+    _hass: HomeAssistant, _connection: Any, _msg: Any, data: MowSenseData
+) -> None:
+    """Evaluate every zone now, just like the evaluation every 5 minutes."""
+    await data.coordinator.async_evaluate()
 
 
 @_command("session/resume")

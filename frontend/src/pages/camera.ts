@@ -84,6 +84,10 @@ class CameraPage extends Page {
   private frame: Frame | null = null;
   private mask = "";
   private loading = false;
+  /** Counts requests for pictures, so that an old answer is not shown. */
+  private loads = 0;
+  /** The camera that the picture is from. */
+  private shownCamera: string | null = null;
   private selected = -1;
   private dragging = -1;
   private undo: Point[][] = [];
@@ -108,11 +112,18 @@ class CameraPage extends Page {
     if (zone.id !== this.shownZone) {
       this.shownZone = zone.id;
       this.stopTest?.();
-      [this.frame, this.mask, this.references, this.test] = [null, "", null, null];
+      [this.shownCamera, this.frame, this.mask, this.references, this.test] = [null, null, "", null, null];
       [this.selected, this.undo, this.referencesAt] = [-1, [], -1];
     }
     const { camera_entity_id, polygon, vision } = zone;
     this.draft.load(zone.id, { camera_entity_id, polygon, vision });
+    // Show the picture at once, also after another camera was chosen.
+    const camera = this.draft.value.camera_entity_id;
+    if (this.app.isAdmin && camera !== this.shownCamera) {
+      [this.shownCamera, this.frame, this.mask, this.loading] = [camera, null, "", false];
+      this.loads++;
+      if (camera) void this.loadFrame();
+    }
     // Also when one was added with the button entity.
     const count = overview.zones[zone.id]?.references ?? 0;
     if (count !== this.referencesAt) {
@@ -132,18 +143,19 @@ class CameraPage extends Page {
   private async loadFrame(polygon: Point[] = []): Promise<void> {
     const { camera_entity_id: camera } = this.draft.value;
     if (!camera) return;
-    const id = this.shownZone;
+    const load = ++this.loads;
     this.loading = true;
     const frame = await this.run<Frame>("polygon/preview", { camera_entity_id: camera, polygon });
+    if (load !== this.loads) return;
     this.loading = false;
-    if (!frame || id !== this.shownZone || camera !== this.draft.value.camera_entity_id) return;
+    this.requestUpdate();
+    if (!frame) return;
     if (polygon.length) {
       this.mask = frame.image;
     } else {
       this.frame = frame;
       void this.loadReferences();
     }
-    this.requestUpdate();
   }
 
   private async save(zone: Zone): Promise<void> {
@@ -273,7 +285,7 @@ class CameraPage extends Page {
     const problem = this.draft.problem("polygon");
     return html`<section class="card">
       <h2>Camera and area</h2>
-      ${entityField(this.draft, "camera_entity_id", "Camera", this.app.hass, ["camera"], {
+      ${entityField(this.draft, "camera_entity_id", "Camera", this.app, ["camera"], {
         optional: "No camera",
         help: "Zones without a camera and an area are mowed without an obstacle check.",
       })}
@@ -282,7 +294,7 @@ class CameraPage extends Page {
         : camera
           ? html`<div class="row">
                 <button type="button" ?disabled=${this.loading} @click=${() => this.loadFrame()}>
-                  ${this.loading ? "Loading…" : this.frame ? "New picture" : "Show picture and draw the area"}
+                  ${this.loading ? "Loading…" : this.frame ? "New picture" : "Show picture"}
                 </button>
                 <span class="muted">${polygon.length ? `${polygon.length} points` : "No area is set yet"}</span>
               </div>
@@ -434,10 +446,19 @@ class CameraPage extends Page {
 
   private testCard(zone: Zone) {
     const { test } = this;
+    const { ollama } = this.config;
     const ready = zone.camera_entity_id !== null && zone.polygon.length > 0;
     const waiting = test?.state === "queued" || test?.state === "running";
     return html`<section class="card">
       <h2>Test</h2>
+      ${ollama.url && ollama.model
+        ? nothing
+        : html`<div class="note caution" data-hint="ollama">
+            <p>Obstacle checks need an Ollama server and a model. ${ollama.url ? "No model is chosen yet." : "No server is set up yet."}</p>
+            <div class="row">
+              <button type="button" @click=${() => this.app.open("settings", "ollama")}>Open the Ollama settings</button>
+            </div>
+          </div>`}
       <div class="row">
         <button type="button" class="primary" ?disabled=${!ready || waiting} @click=${() => this.runTest(zone)}>
           Test Vision Now
@@ -471,11 +492,10 @@ class CameraPage extends Page {
                 ? html`<p class="note bad">${test.text}</p>`
                 : html`<div class="stack">
                     <p class="note ${test.status === "clear" ? "good" : "caution"}">
-                      <strong>${test.status === "obstacle" ? "Not clear" : name(test.status)}</strong>
-                      ${test.confidence === null ? "" : ` (${percent(test.confidence)})`}${test.objects.length
+                      <strong>${test.status === "obstacle" ? "Not clear" : name(test.status)}</strong>${test.confidence === null ? "" : ` (${percent(test.confidence)})`}${test.objects.length
                         ? `: ${test.objects.join(", ")}`
                         : ""}.
-                      ${test.reasoning} ${test.error ? name(test.error) : ""}
+                      ${test.reasoning} ${test.error ? `${name(test.error)}.` : ""}
                     </p>
                     ${test.model
                       ? html`<small>${test.model}, ${((test.latency_ms ?? 0) / 1000).toFixed(1)} s</small>`

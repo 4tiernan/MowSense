@@ -1,6 +1,7 @@
 import { html, nothing } from "lit";
-import { entityOptions, listField, numberField, selectField, textField, zonesField } from "../form";
+import { listField, numberField, selectField, textField, zonesField } from "../form";
 import { define } from "../page";
+import { entityOptions } from "../picker";
 import type { OccupancyRule } from "../types";
 import { ItemPage } from "./items";
 
@@ -38,7 +39,7 @@ class OccupancyPage extends ItemPage<OccupancyRule> {
         <h2>Rule</h2>
         ${textField(this.draft, "name", "Name", { placeholder: "People on the lawn" })}
         ${listField(this.draft, "sensor_entity_ids", "Sensors", entityOptions(this.app.hass, "binary_sensor"), {
-          empty: "No other sensors",
+          entities: { source: this.app, domains: ["binary_sensor"] },
           help: "The rule is active while any of them is on.",
         })}
         ${zonesField(this.draft, "zone_ids", this.config.zones)}

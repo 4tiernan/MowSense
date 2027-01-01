@@ -6,7 +6,10 @@ A zone is a part of the lawn that your mower can mow separately. Zones are mowed
 
 Every zone needs its own start action: the Home Assistant actions that start the mower **in that zone only**. It is blank at first, and MowSense never guesses one, because the standard action `lawn_mower.start_mowing` cannot choose a zone. Without a start action, automatic mowing cannot be turned on and the mow buttons are unavailable.
 
-Enter the actions as YAML. The easiest way is to build them in an automation, choose **Edit in YAML** and copy the actions.
+There are two ways to set it:
+
+- **Press a button entity**: choose a `button` or `input_button` that starts the mower in this zone.
+- **Run Home Assistant actions (YAML)**: for everything else. The easiest way is to build the actions in an automation, choose **Edit in YAML** and copy them.
 
 If you already have a script for the zone:
 
@@ -63,6 +66,8 @@ A zone is due when its predicted growth reaches the growth target, or when the m
 | Minimum interval | 2 days | Never mow by schedule sooner than this after a full mow |
 | Maximum interval | 14 days | Mow after this time, whatever the growth. `0` turns it off |
 | Preferred start, latest start | 10:00 and 15:00, every day | When a mow may start, for each weekday |
+
+**Next mow** is an estimate. Below the growth target, it assumes that the grass keeps growing as it did in the past 24 hours, and never goes past the maximum interval. It changes a few seconds after you save new settings. MowSense updates everything every 5 minutes; **Update all zones now** on the Overview page does it at once.
 
 A new zone starts with a growth of 0. Its maximum interval counts from the day you added it.
 

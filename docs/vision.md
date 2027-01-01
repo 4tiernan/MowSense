@@ -10,7 +10,7 @@ The check is optional. Zones without a camera **and** a drawn area are mowed wit
 ## Set up Ollama
 
 1. Install [Ollama](https://ollama.com) on a computer that Home Assistant can reach, and download a model that can read pictures.
-2. On the **Settings** page, enter the address, such as `http://ollama.local:11434`.
+2. On the **Settings** page, enter the address, such as `http://192.168.1.10:11434`.
 3. Press **Find models**, choose a model and save.
 
 Models that do not support pictures are left out of the list. If the server does not say what a model supports, the list shows "may not support pictures".
@@ -29,7 +29,7 @@ Try some models with **Test Vision Now**, with real objects on the lawn and with
 
 On the **Camera** page:
 
-1. Choose the camera, and press **Show picture and draw the area**.
+1. Choose the camera. Its current picture appears, with the area if there is one. **New picture** takes another.
 2. Tap the picture to draw an outline around the lawn of this zone. Only this area is judged. **Preview mask** shows what the model will see.
 3. Save.
 4. Make sure that the lawn is clear, and press **Mark the lawn as clean now**. Do this 2 to 4 times, in different light.
@@ -50,7 +50,7 @@ A clean reference is a picture of the lawn without obstacles. MowSense shows the
 
 - Look at each reference closely. One that contains an obstacle can hide a real one.
 - With 4 references, a new one replaces the most similar one. **Pin** a reference to keep it.
-- References with a different shape than the current camera picture are not used. The page marks them after you press **Show picture and draw the area**.
+- References with a different shape than the current camera picture are not used. The page marks them once it shows the picture.
 
 ## When checks run
 

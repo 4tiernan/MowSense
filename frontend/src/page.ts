@@ -36,7 +36,11 @@ export interface App {
   call<T = null>(command: string, fields?: Record<string, unknown>): Promise<T>;
   notify(text: string, bad?: boolean): void;
   ask(question: Question): Promise<boolean>;
-  open(page: PageName): void;
+  /** Show a page, and optionally go to the section with this ID. */
+  open(page: PageName, section?: string): void;
+  /** The section to go to, until ``arrived`` is called. */
+  section: string;
+  arrived(): void;
   selectZone(id: string): Promise<boolean>;
 }
 
@@ -65,6 +69,17 @@ export abstract class Page extends LitElement {
 
   protected override shouldUpdate(_changed: PropertyValues): boolean {
     return Boolean(this.app);
+  }
+
+  /** Go to the section that was asked for: show it and put the cursor in it. */
+  protected override updated(_changed: PropertyValues): void {
+    const { section } = this.app;
+    const found = section ? this.renderRoot.querySelector<HTMLElement>(`#${section}`) : null;
+    if (!found) return;
+    this.app.arrived();
+    found.scrollIntoView({ block: "start" });
+    found.querySelector<HTMLElement>("input, select, textarea, mowsense-entity-picker")?.focus({ preventScroll: true });
+    found.animate([{ boxShadow: "0 0 0 4px var(--accent)" }, { boxShadow: "0 0 0 4px transparent" }], 2500);
   }
 
   protected override render() {

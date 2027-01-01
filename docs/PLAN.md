@@ -285,7 +285,7 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
     |---|---|
     | Read | `subscribe`, `config/get`, `history/list`, `references/list`, `dataset/list` |
     | Settings (admin) | `config/update`, `zone/save`, `zone/delete`, `zone/reorder`, `passage/save`, `passage/delete`, `occupancy/save`, `occupancy/delete`, `ollama/models` |
-    | Control (admin) | `zone/action`, `session/resume`, `switch/set`, `alert/action`, `passage/test` |
+    | Control (admin) | `zone/action`, `evaluate`, `session/resume`, `switch/set`, `alert/action`, `passage/test` |
     | Vision (admin) | `vision/test`, `polygon/preview`, `references/capture`, `references/pin`, `references/delete`, `history/feedback`, `dataset/delete` |
 
 - [x] `http.py`: static bundle with a content hash in its URL, and sidebar registration for all users.
@@ -352,7 +352,7 @@ Small gaps in the spec, settled here so that each step makes the same choice:
 - **Gaps.** More than 1 h without weather is a gap. Missing hours come from history, or else get the average weather of the last 24 known hours, and both growth and wetness are calculated from them. A new zone starts at the current hour.
 - **Light on a new install.** Hours of the past day without any data are estimated from sun elevation with unknown cloud (0.5).
 - **Priority.** The zone with the highest ratio among those within 15 minutes of their planned start is next, even if a lower one could start a few minutes sooner. A zone waiting for light is passed over.
-- **Next mow** is an estimate that assumes growth stays as it is, so a zone below its target shows the date of its maximum interval.
+- **Next mow** is an estimate. A zone below its target is due when growth like that of the past 24 h takes it there, or at its maximum interval if that comes first. Only the display uses this; the schedule goes by the real growth.
 - **Open-Meteo** is asked at most every 15 minutes, or 5 minutes after a failure.
 - **Forced starts** are tried once. If a check fails, they are rejected with the reasons, and do not wait for it to pass.
 - **Failed starts.** After a start that failed or was not confirmed, the schedule does not try the zone again that day (`partial_mow_today`). The same goes for a passage that did not open (`passage_not_confirmed`). A person can try again at once.
@@ -398,7 +398,9 @@ Small gaps in the spec, settled here so that each step makes the same choice:
 - **Notification texts** are in English, in `notify.py`. Signed image links last 24 h. Android shows only the first 3 zone buttons of "Which zone?", and iOS 10.
 - **Test service.** `test_vision` can return its result as response data. A test keeps no image.
 - **Deletions.** Snapshots and references are marked before deletion in the same way as dataset items. Images are tidied at startup and hourly. References and images of a deleted zone stay until they expire or MowSense is removed.
-- **Actions in the panel** are edited as YAML text, and Home Assistant validates them on saving. Its own action editor is not a public interface for custom panels.
+- **Entity fields** search by name or ID and read the entities of Home Assistant each time their list is drawn, so new ones appear without a reload.
+- **Start actions** can also be one button entity, which is stored as an ordinary `button.press` or `input_button.press` action.
+- **Actions in the panel** are otherwise edited as YAML text, and Home Assistant validates them on saving. Its own action editor is not a public interface for custom panels.
 - **Panel controls** are plain HTML inputs in the theme's colours, since Home Assistant loads its own components only when one of its pages needs them. The panel is in English.
 - **The sidebar entry** exists while MowSense is loaded. If the bundle is missing, MowSense logs an error and keeps working without the panel.
 - **What normal users see.** All pages, with the controls disabled or hidden. The Ollama address is shown without a user name or password. Signed-in users can open reference and dataset images, like snapshots.

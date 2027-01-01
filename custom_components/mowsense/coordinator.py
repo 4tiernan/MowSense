@@ -546,6 +546,13 @@ class MowSenseCoordinator:
                         item.check is gates.Check.TODAY
                         for item in scheduled[zone.id].blockers
                     ),
+                    growth_per_day_mm=growth.recent_growth_per_day(
+                        zone,
+                        state.zones[zone.id],
+                        state.weather_hours,
+                        now,
+                        self._sun_elevation,
+                    ),
                 ),
                 next_in_line=zone.id == chosen,
                 vision_check_due=(

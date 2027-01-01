@@ -212,6 +212,7 @@
       ],
       "zones": {
         "front": {
+          "evaluated_at": "2026-06-03T02:00:00+00:00",
           "blockers": ["obstacle_blocked_today", "growth_below_target", "wet_lawn"],
           "next_mow": "2026-06-04T00:00:00+00:00",
           "growth_mm": 12.4,
@@ -238,6 +239,7 @@
           "references": 1
         },
         "back": {
+          "evaluated_at": "2026-06-03T02:00:00+00:00",
           "blockers": [],
           "next_mow": null,
           "growth_mm": 15.0,

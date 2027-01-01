@@ -203,8 +203,13 @@ class OverviewPage extends Page {
         "Automatic mowing",
         zone.auto_mow,
         (on) => this.setSwitch("auto_mow", on, zone.id),
-        ready ? undefined : "Set a start action on the Zones page first. Mowing is not possible without one.",
+        ready ? undefined : "Mowing is not possible without a start action.",
       )}
+      ${ready
+        ? nothing
+        : html`<div class="row">
+            <button type="button" class="primary" @click=${() => this.setUpStart(zone)}>Set the start action</button>
+          </div>`}
       <div class="row">
         ${start("force_mow_bypass_weather", "Force mow: bypass weather and growth")}
         ${start("force_mow_bypass_all", "Force mow: bypass all checks")} ${start("just_mow", "Just Mow")}
@@ -225,6 +230,32 @@ class OverviewPage extends Page {
     await this.run("switch/set", fields);
   }
 
+  private async setUpStart(zone: Zone): Promise<void> {
+    if (await this.app.selectZone(zone.id)) this.app.open("zones", "start_action");
+  }
+
+  /** When the values of the zones were calculated. All of them are at the same time. */
+  private calculated() {
+    const { overview, units, isAdmin } = this.app;
+    if (!this.config.zones.length) return nothing;
+    const times = Object.values(overview.zones).flatMap((status) => (status ? [status.evaluated_at] : []));
+    return html`<div class="row" data-calculated>
+      <span class="grow">
+        Growth, wetness and next mow calculated: ${units.time(times.sort().at(-1) ?? null, "Not yet")}
+        <br /><small>Updated every 5 minutes and after changes. Growth is added once an hour.</small>
+      </span>
+      ${isAdmin
+        ? html`<button
+            type="button"
+            ?disabled=${this.working}
+            @click=${() => this.run("evaluate", {}, "Every zone was updated.")}
+          >
+            Update all zones now
+          </button>`
+        : nothing}
+    </div>`;
+  }
+
   protected override content() {
     const { overview, units, isAdmin } = this.app;
     return html`
@@ -234,7 +265,7 @@ class OverviewPage extends Page {
             commands.
           </p>`
         : nothing}
-      ${overview.alerts.map((alert) => this.alertCard(alert))}
+      ${overview.alerts.map((alert) => this.alertCard(alert))} ${this.calculated()}
       <div class="cards">
         ${this.sessionCard()}
         <section class="card">

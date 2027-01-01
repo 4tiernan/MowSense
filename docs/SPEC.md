@@ -79,7 +79,7 @@ The config flow allows a single entry and asks for the mower entity, weather sou
 2. On first setup, if `mowsense.config` does not exist, it is created from those values and saved.
 3. `entry.data` is then emptied and never read for settings again. If setup is interrupted, this step is safely repeated.
 
-The Settings page writes only to `mowsense.config`, and there is no options flow. If `mowsense.config` is missing while `entry.data` is empty, setup stops with a repair issue instead of continuing with defaults.
+The Settings page writes only to `mowsense.config`. So does **Reconfigure** in Home Assistant, which asks for the values of the config flow again and needs MowSense to be running. There is no options flow. If `mowsense.config` is missing while `entry.data` is empty, setup stops with a repair issue instead of continuing with defaults.
 
 Removing the integration deletes its stores, history and references, so a reinstall starts clean. Dataset images are left on disk **[assumed]**.
 
@@ -624,9 +624,9 @@ Every WebSocket and HTTP endpoint that runs Test Vision Now, or that changes sna
 
 | Page | Contents |
 |---|---|
-| Overview | Zone status, next mow, why not, controls, dry-run banner |
+| Overview | Zone status, next mow, why not, controls, dry-run banner, time of the last evaluation with a button to evaluate now |
 | Zones | Turf, **Target cut height (mm)**, schedule, scales, typical duration with setup hint, Record as Full Mow, start action, don't-mow countdown |
-| Camera | Polygon drawing, mask preview, references, Test Vision Now |
+| Camera | Current picture with polygon drawing, mask preview, references, Test Vision Now |
 | Passages | Cover mapping, sensors and invert toggle, timings, charging and unavailable behaviour with warnings, test open/close |
 | Occupancy | Rules |
 | Schedule | Windows and blockouts in a week view |

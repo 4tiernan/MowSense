@@ -16,6 +16,8 @@ VISION_VALIDITY: Final = timedelta(minutes=30)
 # Windows and blockouts repeat weekly, so a zone without a start in this many days
 # has none at all.
 SEARCH_DAYS: Final = 8
+# Growth that needs longer than this to reach the target is not a useful estimate.
+MAX_FORECAST_DAYS: Final = 365
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,27 +180,54 @@ def next_mow(
     tz: tzinfo,
     *,
     blocked_today: bool,
+    growth_per_day_mm: float = 0.0,
 ) -> datetime | None:
     """Return the next start that the schedule allows, or None if there is none.
 
-    This is an estimate. It assumes that growth stays as it is, so a zone below its
-    target gets the date of its maximum interval.
+    This is an estimate. A zone below its target is due when it reaches the target at
+    ``growth_per_day_mm``, or at its maximum interval if that comes first.
     """
     now = now.astimezone(UTC)
-    today = now.astimezone(tz).date()
     days, mowed = days_since_mow(zone, state, now, tz)
-    if state.predicted_growth_mm >= growth_target_mm(zone.turf):
-        wait = zone.min_interval_days - days if mowed else 0
-    elif zone.max_interval_days:
-        wait = zone.max_interval_days - days
+    shortest = zone.min_interval_days - days if mowed else 0
+    missing = growth_target_mm(zone.turf) - state.predicted_growth_mm
+    due: list[tuple[datetime, int]] = []  # not before this moment and this many days
+    if missing <= 0:
+        due.append((now, shortest))
     else:
-        return None
-    earliest = now
+        if growth_per_day_mm * MAX_FORECAST_DAYS >= missing:
+            due.append((now + missing / growth_per_day_mm * DAY, shortest))
+        if zone.max_interval_days:
+            due.append((now, zone.max_interval_days - days))
+    starts = [
+        _first_start(
+            config,
+            zone,
+            state,
+            now=now,
+            tz=tz,
+            earliest=earliest,
+            wait=max(wait, int(blocked_today)),
+        )
+        for earliest, wait in due
+    ]
+    return min((start for start in starts if start is not None), default=None)
+
+
+def _first_start(
+    config: MowSenseConfig,
+    zone: Zone,
+    state: ZoneState,
+    *,
+    now: datetime,
+    tz: tzinfo,
+    earliest: datetime,
+    wait: int,
+) -> datetime | None:
+    """Return the first free start in a window, at least ``wait`` days from today."""
     if state.product_until is not None:
         earliest = max(earliest, state.product_until.astimezone(UTC))
-    first = max(
-        today + max(wait, int(blocked_today)) * DAY, earliest.astimezone(tz).date()
-    )
+    first = max(now.astimezone(tz).date() + wait * DAY, earliest.astimezone(tz).date())
     duration = _duration(zone, state)
     for day in _days(first, SEARCH_DAYS):
         if (window := zone.windows[day.weekday()]) is None:

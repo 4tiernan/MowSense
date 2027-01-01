@@ -183,6 +183,7 @@ export interface ObstacleCheck {
 }
 
 export interface ZoneStatus {
+  evaluated_at: string;
   blockers: string[];
   next_mow: string | null;
   growth_mm: number;

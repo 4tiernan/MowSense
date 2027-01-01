@@ -351,7 +351,6 @@ test("values are converted for people who use inches", async () => {
 for (const size of [DESKTOP, MOBILE]) {
   test(`an area can be drawn at ${size.width} px`, async () => {
     await open("camera", "", size);
-    await click(`button("Show picture and draw the area")`);
     await until(`$(".drawing img")?.complete`);
     await click(`button("Clear")`);
     await run(`$(".drawing").scrollIntoView({ block: "center" })`);
@@ -477,5 +476,100 @@ test("new data arrives while a page is open", async () => {
   await until(`!$("[data-alert]") && text().includes("No mow is active")`);
   await run(`mock.events({ overview: null })`);
   await until(`$("mowsense-panel").shadowRoot.textContent.includes("MowSense is not running")`);
+  assert.deepEqual(problems, []);
+});
+
+test("a new zone leads to its start action, which can press a button", async () => {
+  await open("zones", "empty");
+  await until(`button("Add zone")`);
+  await run(`enter("Name", "Side")`);
+  await click(`button("Add zone")`);
+  await until(`$("mowsense-zones").shadowRoot.activeElement?.id === "way"`, "the cursor is in the start action");
+  assert.ok(await run(`(({ top }) => top > 0 && top < innerHeight / 2)($("#start_action").getBoundingClientRect())`), "it is in view");
+  await run(`enter("Button", "input_button.mow_side", "change")`);
+  await click(`button("Save")`);
+  await until(`sent("zone/save").length === 2`);
+  assert.deepEqual(await run(`sent("zone/save")[1].changes`), {
+    start_action: [{ action: "input_button.press", target: { entity_id: "input_button.mow_side" } }],
+  });
+  await run(`enter("How does the mower", "yaml", "change")`);
+  await until(`field("Home Assistant actions")?.value.includes("input_button.press")`);
+  assert.match(await run("text()"), /lawn_mower\.start_mowing/);
+  assert.deepEqual(problems, []);
+});
+
+test("the overview leads to a missing start action and updates every zone", async () => {
+  await open("overview");
+  assert.match(await run(`$("[data-calculated]").textContent`), /calculated:\s+Wed.*12:00/);
+  await click(`button("Update all zones now")`);
+  await until(`sent("evaluate").length === 1`);
+  await click(`button("Set the start action", $("[data-zone=back]"))`);
+  await until(`$("mowsense-zones")?.shadowRoot.activeElement?.id === "way"`);
+  assert.equal(await run(`button("Back lawn behind the very long garden shed").getAttribute("aria-pressed")`), "true");
+  assert.ok(await run(`$("[data-next]")`));
+  assert.deepEqual(problems, []);
+});
+
+test("entities are searched in a list that is always current", async () => {
+  await open("settings");
+  const picker = `field("Battery sensor")`;
+  const type = (text) => run(`(() => {
+    const input = ${picker}.shadowRoot.querySelector("input");
+    input.focus();
+    input.value = ${JSON.stringify(text)};
+    input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+  })()`);
+  const options = `[...${picker}.shadowRoot.querySelectorAll("[role=option]")]`;
+  await type("battery MOWER");
+  await until(`${options}.length === 1`);
+  await type("spare");
+  await until(`${picker}.shadowRoot.querySelector(".hint")?.textContent === "No matching entity."`);
+  // Home Assistant replaces its object at every change.
+  await run(`mock.panel.hass = { ...mock.hass, states: { ...mock.hass.states, "sensor.spare": { entity_id: "sensor.spare", state: "50", attributes: { friendly_name: "Spare" } } } }`);
+  await type("spar");
+  await until(`${options}.length === 1`);
+  for (const key of ["ArrowDown", "Enter"]) await send("Input.dispatchKeyEvent", { type: "keyDown", key, code: key });
+  await until(`${picker}.value === "sensor.spare"`);
+  await until(`${picker}.shadowRoot.querySelector("input").value === "Spare (sensor.spare)"`);
+  await type("nothing like this");
+  await run(`${picker}.shadowRoot.querySelector("input").blur()`);
+  await until(`${picker}.shadowRoot.querySelector("input").value === "Spare (sensor.spare)"`, "text that was not chosen is dropped");
+  await click(`button("Save")`);
+  await until(`sent("config/update").length`);
+  assert.equal(await run(`sent("config/update")[0].changes.mower.battery_entity_id`), "sensor.spare");
+  assert.deepEqual(problems, []);
+});
+
+test("several sensors can be picked one after another", async () => {
+  await open("occupancy");
+  await run(`enter("Sensors", "binary_sensor.gate", "change")`);
+  await until(`button("Save") && field("Sensors").value === ""`);
+  await click(`button("Save")`);
+  await until(`sent("occupancy/save").length`);
+  assert.ok((await run(`sent("occupancy/save")[0].changes.sensor_entity_ids`)).includes("binary_sensor.gate"));
+});
+
+test("the camera picture and area are shown at once, and Ollama's settings are one tap away", async () => {
+  await open("camera");
+  await until(`$(".drawing polygon") && $$(".handle").length === 4`);
+  await run(`mock.failures["polygon/preview"] = { code: "x", message: "The camera gave no picture." }`);
+  await click(`button("New picture")`);
+  await until(`$(".toast.bad")`);
+  assert.ok(await run(`$(".drawing")`), "the last picture stays");
+  await run(`enter("Camera", "", "change")`);
+  await until(`!$(".drawing")`);
+  await click(`button("Discard")`);
+  await until(`button("Show picture")`, "it can be tried again");
+
+  await open("camera");
+  await run(`(mock.fixtures["config/get"].config.ollama.model = null, mock.events({ config_changed: true }))`);
+  await until(`$("[data-hint=ollama]")`);
+  await run(`mock.fixtures["vision/test"] = { ...mock.fixtures["vision/test"], status: "failed", confidence: null, objects: [], reasoning: "", error: "not_configured" }`);
+  await click(`button("Test Vision Now")`);
+  await run(`mock.testEvents(mock.fixtures["vision/test"])`);
+  await until(`$("[data-test=done]")`);
+  assert.match(await run(`$("[data-test]").textContent`), /Failed\.\s+No Ollama server and model are set up\. Enter them under Settings > Ollama\./);
+  await click(`button("Open the Ollama settings")`);
+  await until(`$("mowsense-settings")?.shadowRoot.activeElement?.id === "f-ollama-url"`);
   assert.deepEqual(problems, []);
 });

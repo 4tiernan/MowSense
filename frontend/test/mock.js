@@ -9,6 +9,8 @@ const entities = {
   "binary_sensor.gate": "Gate contact",
   "binary_sensor.yard": "Yard motion",
   "sensor.battery": "Mower battery",
+  "button.mow_back": "Mow back lawn",
+  "input_button.mow_side": "Mow side",
 };
 const state = { calls: [], failures: {}, toggled: 0, events: null };
 window.mock = state;
@@ -19,6 +21,7 @@ const drawing = (width, height, colour) =>
   )}`;
 
 const settings = fixtures["config/get"].config;
+const template = structuredClone(settings.zones[0]);
 if (options.has("empty")) {
   settings.zones = settings.passages = settings.occupancy_rules = settings.blockouts = [];
   fixtures.subscribe.overview = {
@@ -47,7 +50,7 @@ function answer({ type, ...fields }) {
       Object.assign(settings, fields.changes);
       return null;
     case "zone/save": {
-      const zone = { ...structuredClone(settings.zones[0] ?? {}), auto_mow: false, start_action: [] };
+      const zone = { ...structuredClone(template), auto_mow: false, start_action: [] };
       if (!fields.item_id) fields.changes = { ...zone, ...fields.changes, id: `new${settings.zones.length}` };
       return save(settings.zones, fields);
     }

@@ -132,6 +132,16 @@ test("actions survive YAML, templates included", () => {
   assert.throws(() => code.fromYaml("a: [1"), /not valid YAML/);
 });
 
+test("a button press is told from other actions", () => {
+  for (const id of ["button.mow_back", "input_button.mow_side"]) assert.equal(code.buttonOf(code.pressButton(id)), id);
+  assert.equal(code.pressButton("input_button.x")[0].action, "input_button.press");
+  const press = code.pressButton("button.a");
+  assert.equal(code.buttonOf([]), null);
+  assert.equal(code.buttonOf([...press, ...press]), null);
+  assert.equal(code.buttonOf([{ ...press[0], enabled: false }]), null);
+  assert.equal(code.buttonOf(config.zones[0].start_action), null);
+});
+
 test("every blocker and log entry has a text", () => {
   assert.equal(code.reason("wet_lawn"), "Lawn is too wet");
   for (const entry of fixtures["history/list log"].items) {

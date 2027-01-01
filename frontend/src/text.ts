@@ -42,7 +42,7 @@ const NAMES: Record<string, string> = {
   connection_failed: "The Ollama server could not be reached",
   image_unreadable: "The camera picture could not be read",
   invalid_answer: "The model gave no valid answer",
-  not_configured: "No Ollama server and model are set up",
+  not_configured: "No Ollama server and model are set up. Enter them under Settings > Ollama",
   timeout: "It took too long",
   // Dataset folders
   clean: "Clean",

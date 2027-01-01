@@ -12,7 +12,21 @@
         "data_description": {
           "mower_entity_id": "The lawn mower that MowSense controls.",
           "weather_source": "Where weather conditions and the hourly forecast come from.",
-          "ollama_url": "Address of your local Ollama server, used for obstacle detection. Leave this empty if you do not use it."
+          "ollama_url": "Address of your local Ollama server, used for obstacle detection, for example {example_url}. Leave this empty if you do not use it."
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure MowSense",
+        "description": "These settings are also on the Settings page of MowSense, where you choose the Ollama model.",
+        "data": {
+          "mower_entity_id": "Mower",
+          "weather_source": "Weather source",
+          "ollama_url": "Ollama URL (optional)"
+        },
+        "data_description": {
+          "mower_entity_id": "The lawn mower that MowSense controls.",
+          "weather_source": "Where weather conditions and the hourly forecast come from.",
+          "ollama_url": "Address of your local Ollama server, used for obstacle detection, for example {example_url}. Leave this empty if you do not use it."
         }
       },
       "weather_entity": {
@@ -34,6 +48,9 @@
       "entity_not_found": "This entity does not exist.",
       "invalid_url": "Enter a full address that starts with http:// or https://.",
       "no_hourly_forecast": "This weather entity has no hourly forecast. Choose another one, or start again and select Open-Meteo."
+    },
+    "abort": {
+      "not_loaded": "MowSense is not running, so its settings cannot be changed. Check the Home Assistant log, then try again."
     }
   },
   "entity": {

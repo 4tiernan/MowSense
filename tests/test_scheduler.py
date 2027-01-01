@@ -242,7 +242,12 @@ def test_planned_start_without_any_window(zone: Zone) -> None:
 
 
 def _next(
-    config: MowSenseConfig, now: str, *, blocked_today: bool = False, **state: Any
+    config: MowSenseConfig,
+    now: str,
+    *,
+    blocked_today: bool = False,
+    growth_per_day_mm: float = 0.0,
+    **state: Any,
 ) -> datetime | None:
     state = {"predicted_growth_mm": TARGET, **state}
     return scheduler.next_mow(
@@ -252,6 +257,7 @@ def _next(
         _at(now),
         TZ,
         blocked_today=blocked_today,
+        growth_per_day_mm=growth_per_day_mm,
     )
 
 
@@ -275,6 +281,24 @@ def test_next_mow_below_the_target_is_the_maximum_interval(
     assert _next(config, "2026-06-10T08:00", **state) == _at("2026-06-23T10:00")
     zone.max_interval_days = 0
     assert _next(config, "2026-06-10T08:00", **state) is None
+
+
+def test_next_mow_follows_the_growth_rate(config: MowSenseConfig, zone: Zone) -> None:
+    now = "2026-06-10T08:00"
+    state = {"predicted_growth_mm": TARGET - 6, "growth_per_day_mm": 2.0}
+    last = _at("2026-06-09T12:00")
+    assert _next(config, now, last_mow=last, **state) == _at("2026-06-13T10:00")
+    # A change of the growth target changes the estimate.
+    zone.turf.growth_target_mm = TARGET - 3
+    assert _next(config, now, last_mow=last, **state) == _at("2026-06-12T10:00")
+    zone.turf.growth_target_mm = None
+    # The intervals still hold.
+    zone.min_interval_days = 5
+    assert _next(config, now, last_mow=last, **state) == _at("2026-06-14T10:00")
+    state["growth_per_day_mm"] = 0.01
+    assert _next(config, now, last_mow=last, **state) == _at("2026-06-23T10:00")
+    zone.max_interval_days = 0
+    assert _next(config, now, last_mow=last, **state) is None
 
 
 def test_next_mow_avoids_blockouts(config: MowSenseConfig, zone: Zone) -> None:

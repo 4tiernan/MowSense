@@ -37,11 +37,11 @@ Press the button, or go to **Settings > Devices & services > Add integration** a
 |---|---|
 | Mower | The `lawn_mower` entity |
 | Weather source | A Home Assistant weather entity, or Open-Meteo |
-| Ollama URL (optional) | The address of your Ollama server, such as `http://ollama.local:11434` |
+| Ollama URL (optional) | The address of your Ollama server, such as `http://192.168.1.10:11434` |
 
 Open-Meteo is an online service run by a third party. If you choose it, MowSense sends it your home coordinates, rounded to two decimals.
 
-Everything else is set up in the **MowSense** page, which appears in the sidebar. You can also change these three settings there, on the Settings page. Continue with the [first setup](first-setup.md).
+Everything else is set up in the **MowSense** page, which appears in the sidebar. You can change these three settings later on its Settings page, or under **Settings > Devices & services > MowSense** with **Reconfigure** in the menu of the entry. Continue with the [first setup](first-setup.md).
 
 ## Updates
 

@@ -43,6 +43,18 @@ export const styles = css`
     border: 1px solid var(--ha-card-border-color, var(--line));
     border-radius: var(--ha-card-border-radius, 12px);
   }
+  /* Below the header when a link goes to it. */
+  .card[id] {
+    scroll-margin-top: calc(var(--header-height, 56px) + 60px);
+  }
+  pre {
+    margin: 0;
+    padding: 10px 12px;
+    overflow-x: auto;
+    font-size: 0.8125rem;
+    background: var(--secondary-background-color, #f5f5f5);
+    border-radius: 6px;
+  }
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));

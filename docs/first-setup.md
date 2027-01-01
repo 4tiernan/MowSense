@@ -16,7 +16,7 @@ On the **Settings** page, choose the **Battery sensor** if your mower has one. T
 
 ## 2. Add a zone
 
-On the **Zones** page, add a zone with its grass type. Then set its **start action** and its **typical duration**. See [Zones and schedule](zones.md).
+On the **Zones** page, add a zone with its grass type. The page then takes you to its **start action**. Set it, and then the **typical duration**. See [Zones and schedule](zones.md).
 
 ## 3. Add what you need
 

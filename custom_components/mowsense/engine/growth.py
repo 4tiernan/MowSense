@@ -214,6 +214,39 @@ def solar_energy_24h(
     return watts * MJ_PER_HOUR_PER_WATT
 
 
+def _hourly_growth_mm(
+    zone: Zone, temperature_c: float, energy_mj: float, soil_mm: float
+) -> float:
+    """Return the growth in one hour."""
+    return (
+        zone.turf.peak_mm_per_day
+        / 24
+        * temperature_factor(temperature_c, zone.turf)
+        * light_factor(energy_mj, EXPOSURE_FACTORS[zone.turf.exposure])
+        * water_factor(soil_mm, irrigated=zone.turf.irrigated)
+        * zone.growth_scale
+    )
+
+
+def recent_growth_per_day(
+    zone: Zone,
+    state: ZoneState,
+    hours: Sequence[WeatherHour],
+    now: datetime,
+    sun_elevation: SunElevation,
+) -> float:
+    """Return the daily growth in mm if the weather of the past 24 hours goes on."""
+    end = hour_start(now)
+    recent = {item.start: item for item in hours if item.start >= end - 24 * HOUR}
+    if not recent:
+        return 0.0
+    energy = solar_energy_24h(recent, end, sun_elevation)
+    return 24 * fmean(
+        _hourly_growth_mm(zone, item.temperature_c, energy, state.soil_water_mm)
+        for item in recent.values()
+    )
+
+
 def advance_growth(
     zone: Zone,
     state: ZoneState,
@@ -226,7 +259,6 @@ def advance_growth(
     if state.updated_at is None:  # a new zone starts growing now
         state.updated_at = end
         return
-    exposure = EXPOSURE_FACTORS[zone.turf.exposure]
     by_start = {item.start: item for item in hours}
     for start in hour_range(state.updated_at, end):
         if (record := by_start.get(start)) is None:
@@ -236,13 +268,8 @@ def advance_growth(
             et = evapotranspiration_mm(record.temperature_c, record.solar_w)
         state.soil_water_mm = soil_water(state.soil_water_mm, record.rain_mm, et)
         energy = solar_energy_24h(by_start, start + HOUR, sun_elevation)
-        growth = (
-            zone.turf.peak_mm_per_day
-            / 24
-            * temperature_factor(record.temperature_c, zone.turf)
-            * light_factor(energy, exposure)
-            * water_factor(state.soil_water_mm, irrigated=zone.turf.irrigated)
-            * zone.growth_scale
+        growth = _hourly_growth_mm(
+            zone, record.temperature_c, energy, state.soil_water_mm
         )
         state.predicted_growth_mm += growth
         if state.simulated_growth_mm is not None:

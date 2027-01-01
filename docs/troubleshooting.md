@@ -70,7 +70,7 @@ Press **Test Vision Now** on the Camera page. It shows the cause:
 | The camera gave no picture | Check the camera entity in Home Assistant |
 | The camera picture could not be read | The camera must give a JPEG, PNG, WebP, GIF or BMP picture |
 | The Ollama server could not be reached | Check the address on the Settings page, and that Ollama accepts connections from other computers |
-| No Ollama server and model are set up | Enter both on the Settings page |
+| No Ollama server and model are set up | Enter both on the Settings page, under **Ollama**. The Camera page has a button that takes you there |
 | The model gave no valid answer | Try another model |
 | It took too long | Use a smaller model or faster hardware |
 | Http 404 | The model is not installed on the server |

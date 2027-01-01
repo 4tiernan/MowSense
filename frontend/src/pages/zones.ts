@@ -1,6 +1,6 @@
 import { html, nothing } from "lit";
-import { Draft } from "../draft";
-import { actionField, listField, numberField, saveBar, selectField, textField, toggleField } from "../form";
+import { Draft, buttonOf } from "../draft";
+import { actionField, buttonField, listField, numberField, saveBar, selectField, textField, toggleField } from "../form";
 import { Page, define } from "../page";
 import type { TurfValues, Zone } from "../types";
 import { windowFields } from "./windows";
@@ -23,10 +23,25 @@ const EXPOSURES: [string, string][] = [
   ["shade", "Shade"],
 ];
 
+const EXAMPLE = `# A script that mows this zone:
+- action: script.mow_front_lawn
+
+# Or choose the zone, then start the mower:
+- action: select.select_option
+  target:
+    entity_id: select.my_mower_zone
+  data:
+    option: "{{ zone_name }}"
+- action: lawn_mower.start_mowing
+  target:
+    entity_id: "{{ mower_entity_id }}"`;
+
 class ZonesPage extends Page {
   private draft = new Draft<Zone>(this);
   private fresh = new Draft<{ name: string; preset: string }>(this);
   private adding = false;
+  /** How the start action of a zone is entered, once a person chose. */
+  private way: { zone: string; yaml: boolean } | null = null;
   private days = new Draft<{ days: number }>(this);
 
   override get form() {
@@ -44,7 +59,8 @@ class ZonesPage extends Page {
     if (!saved) return;
     this.adding = false;
     await this.app.selectZone(id);
-    this.app.notify(`${title} was added. Now set its start action.`);
+    this.app.open("zones", "start_action");
+    this.app.notify(`${title} was added. Now choose how the mower starts in it, under Start action.`);
   }
 
   private async save(zone: Zone): Promise<void> {
@@ -94,6 +110,16 @@ class ZonesPage extends Page {
         ? html`<p class="wrong" role="alert">${this.fresh.error.message}</p>`
         : nothing}
     </section>`;
+  }
+
+  private next(zone: Zone) {
+    const status = this.app.overview.zones[zone.id];
+    if (!status) return nothing;
+    const { units } = this.app;
+    return html`<p data-next>
+      Next mow: <strong>${units.time(status.next_mow, "Not planned")}</strong>
+      <small>Estimate from ${units.time(status.evaluated_at)}. It follows a few seconds after you save.</small>
+    </p>`;
   }
 
   private general(zone: Zone) {
@@ -192,7 +218,9 @@ class ZonesPage extends Page {
   }
 
   private action(zone: Zone) {
-    return html`<section class="card">
+    const action = this.draft.value.start_action;
+    const yaml = this.way?.zone === zone.id ? this.way.yaml : action.length > 0 && !buttonOf(action);
+    return html`<section class="card" id="start_action">
       <h2>Start action</h2>
       ${zone.start_action.length
         ? nothing
@@ -200,14 +228,43 @@ class ZonesPage extends Page {
             Without a start action this zone cannot be mowed. MowSense does not guess one, because
             <code>lawn_mower.start_mowing</code> cannot choose a zone.
           </p>`}
-      ${actionField(
-        this.draft,
-        "start_action",
-        "Home Assistant actions (YAML)",
-        html`Must start the mower in this zone only. You can build it in an automation, choose “Edit in YAML” and
-          copy the actions. Variables: <code>zone_id</code>, <code>zone_name</code>, <code>mower_entity_id</code>,
-          <code>reason</code>.`,
-      )}
+      <div class="field">
+        <label for="way">How does the mower start in this zone?</label>
+        <select
+          id="way"
+          @change=${(event: Event) => {
+            this.way = { zone: zone.id, yaml: (event.target as HTMLSelectElement).value === "yaml" };
+            this.requestUpdate();
+          }}
+        >
+          <option value="button" .selected=${!yaml}>Press a button entity</option>
+          <option value="yaml" .selected=${yaml}>Run Home Assistant actions (YAML)</option>
+        </select>
+      </div>
+      ${yaml
+        ? html`${actionField(
+              this.draft,
+              "start_action",
+              "Home Assistant actions (YAML)",
+              html`Must start the mower in this zone only. You can build it in an automation, choose “Edit in YAML” and
+                copy the actions. Variables: <code>zone_id</code>, <code>zone_name</code>,
+                <code>mower_entity_id</code>, <code>reason</code>.`,
+            )}
+            <details ?open=${!zone.start_action.length}>
+              <summary>Examples</summary>
+              <pre>${EXAMPLE}</pre>
+              <small>Use one of them, with your own entities.</small>
+            </details>`
+        : html`${buttonField(
+            this.draft,
+            "start_action",
+            "Button",
+            this.app,
+            "Must start the mower in this zone only. Many mowers have such a button for each zone or saved task.",
+          )}
+          ${action.length && !buttonOf(action)
+            ? html`<p class="note caution">This zone runs other actions now. Choosing a button replaces them.</p>`
+            : nothing}`}
     </section>`;
   }
 
@@ -311,7 +368,7 @@ class ZonesPage extends Page {
             </div>`}
       ${zone && !this.adding
         ? html`<fieldset class="stack" ?disabled=${!isAdmin}>
-              ${this.general(zone)} ${this.action(zone)} ${this.turf()} ${this.schedule()}
+              ${this.next(zone)} ${this.general(zone)} ${this.action(zone)} ${this.turf()} ${this.schedule()}
               <section class="card">
                 <h2>Route</h2>
                 ${listField(this.draft, "passage_ids", "Passages between the dock and this zone", passages, {

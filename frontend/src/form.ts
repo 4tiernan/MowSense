@@ -1,8 +1,9 @@
 // Form fields bound to a draft. A field shows the server's message about its path.
 import { html, nothing, type TemplateResult } from "lit";
 import { live } from "lit/directives/live.js";
-import { fromYaml, toYaml, type Draft } from "./draft";
-import type { Action, Hass } from "./types";
+import { buttonOf, fromYaml, pressButton, toYaml, type Draft } from "./draft";
+import { type HassSource } from "./picker";
+import type { Action } from "./types";
 import type { Quantity, Units } from "./units";
 
 type AnyDraft = Draft<any>;
@@ -147,26 +148,74 @@ export function selectField(
   );
 }
 
-export function entityOptions(hass: Hass, ...domains: string[]): [string, string][] {
-  return Object.values(hass.states)
-    .filter((item) => !domains.length || domains.includes(item.entity_id.split(".")[0]!))
-    .map((item): [string, string] => {
-      const friendly = item.attributes["friendly_name"];
-      const id = item.entity_id;
-      return [id, typeof friendly === "string" ? `${friendly} (${id})` : id];
-    })
-    .sort((a, b) => a[1].localeCompare(b[1]));
+/** What an entity picker looks up, and where. */
+interface Entities {
+  source: HassSource;
+  domains: string[];
+}
+
+function picker(
+  path: string,
+  label: string,
+  value: string,
+  { source, domains }: Entities,
+  options: { invalid: boolean; empty?: string; exclude?: string[]; onPick: (value: string) => void },
+): TemplateResult {
+  return html`<mowsense-entity-picker
+    id=${fieldId(path)}
+    .label=${label}
+    .value=${value}
+    .empty=${options.empty}
+    .source=${source}
+    .domains=${domains}
+    .exclude=${options.exclude ?? []}
+    .invalid=${options.invalid}
+    @change=${(event: Event) => {
+      const chosen = textOf(event);
+      if (options.exclude) (event.target as HTMLInputElement).value = "";
+      options.onPick(chosen);
+    }}
+  ></mowsense-entity-picker>`;
 }
 
 export function entityField(
   draft: AnyDraft,
   path: string,
   label: string,
-  hass: Hass,
+  source: HassSource,
   domains: string[],
   options: { help?: Help; optional?: string } = {},
 ): TemplateResult {
-  return selectField(draft, path, label, entityOptions(hass, ...domains), options);
+  const control = picker(path, label, (draft.get(path) as string | null) ?? "", { source, domains }, {
+    invalid: Boolean(draft.problem(path)),
+    empty: options.optional,
+    onPick: (value) => draft.set(path, value || null),
+  });
+  return wrap(draft, path, label, options.help, control);
+}
+
+/** Chooses the button that an action presses. Other actions stay until one is chosen. */
+export function buttonField(
+  draft: AnyDraft,
+  path: string,
+  label: string,
+  source: HassSource,
+  help?: Help,
+): TemplateResult {
+  const control = picker(
+    path,
+    label,
+    buttonOf((draft.get(path) as Action | undefined) ?? []) ?? "",
+    { source, domains: ["button", "input_button"] },
+    {
+      invalid: Boolean(draft.problem(path)),
+      onPick: (value) => {
+        draft.forget(path);
+        draft.set(path, pressButton(value));
+      },
+    },
+  );
+  return wrap(draft, path, label, help, control);
 }
 
 export function toggle(
@@ -202,7 +251,7 @@ export function listField(
   path: string,
   label: string,
   choices: Options,
-  options: { help?: Help; empty?: string; ordered?: boolean } = {},
+  options: { help?: Help; empty?: string; ordered?: boolean; entities?: Entities } = {},
 ): TemplateResult {
   const values = (draft.get(path) as string[] | null) ?? [];
   const names = new Map(choices);
@@ -230,7 +279,13 @@ export function listField(
         </button>
       </div>`,
     )}
-    <select
+    ${options.entities
+      ? picker(path, label, "", options.entities, {
+          invalid: Boolean(problem),
+          exclude: values,
+          onPick: (value) => draft.set(path, [...values, value]),
+        })
+      : html`<select
       id=${fieldId(path)}
       aria-invalid=${problem ? "true" : "false"}
       ?disabled=${!left.length}
@@ -242,7 +297,7 @@ export function listField(
     >
       <option value="">${left.length ? "Add…" : (options.empty ?? "Nothing to add")}</option>
       ${left.map(([key, text]) => html`<option value=${key}>${text}</option>`)}
-    </select>
+    </select>`}
     ${options.help ? html`<small>${options.help}</small>` : nothing}
     ${problem ? html`<span class="wrong" role="alert">${problem}</span>` : nothing}
   </div>`;

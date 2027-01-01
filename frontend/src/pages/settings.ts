@@ -54,13 +54,12 @@ class SettingsPage extends Page {
   }
 
   private mower() {
-    const { hass } = this.app;
     const { mower } = this.draft.value;
     return html`<section class="card">
       <h2>Mower</h2>
       <div class="grid">
-        ${entityField(this.draft, "mower.entity_id", "Mower", hass, ["lawn_mower"])}
-        ${entityField(this.draft, "mower.battery_entity_id", "Battery sensor", hass, ["sensor"], {
+        ${entityField(this.draft, "mower.entity_id", "Mower", this.app, ["lawn_mower"])}
+        ${entityField(this.draft, "mower.battery_entity_id", "Battery sensor", this.app, ["sensor"], {
           optional: "None",
           help: "With one, a scheduled mow needs 80% charge.",
         })}
@@ -82,7 +81,7 @@ class SettingsPage extends Page {
         <div class="grid">
           ${mower.current_zone_template
             ? nothing
-            : entityField(this.draft, "mower.current_zone_entity_id", "Sensor with the current zone", hass, [], {
+            : entityField(this.draft, "mower.current_zone_entity_id", "Sensor with the current zone", this.app, [], {
                 optional: "None",
               })}
           ${mower.current_zone_entity_id
@@ -140,7 +139,7 @@ class SettingsPage extends Page {
   }
 
   private weather() {
-    const { hass, units } = this.app;
+    const { units } = this.app;
     const { weather } = this.draft.value;
     return html`<section class="card">
       <h2>Weather</h2>
@@ -150,7 +149,7 @@ class SettingsPage extends Page {
           ["open_meteo", "Open-Meteo (online service)"],
         ])}
         ${weather.source === "ha_entity"
-          ? entityField(this.draft, "weather.entity_id", "Weather entity", hass, ["weather"], {
+          ? entityField(this.draft, "weather.entity_id", "Weather entity", this.app, ["weather"], {
               help: "Must have an hourly forecast.",
             })
           : nothing}
@@ -180,7 +179,7 @@ class SettingsPage extends Page {
         <summary>Local sensors</summary>
         <div class="grid">
           ${OVERRIDES.map(([key, label, domain]) =>
-            entityField(this.draft, `weather.overrides.${key}`, label, hass, [domain], { optional: "Use the weather source" }),
+            entityField(this.draft, `weather.overrides.${key}`, label, this.app, [domain], { optional: "Use the weather source" }),
           )}
           ${weather.overrides["rainfall"]
             ? selectField(
@@ -204,14 +203,15 @@ class SettingsPage extends Page {
     const choices = (this.models ?? [])
       .filter((item) => item.vision !== false)
       .map((item): [string, string] => [item.name, item.vision ? item.name : `${item.name} (may not support pictures)`]);
-    return html`<section class="card">
+    return html`<section class="card" id="ollama">
       <h2>Ollama</h2>
       <p class="muted">The local server that looks for obstacles. Choose a model that can read pictures.</p>
       <div class="grid">
         ${textField(this.draft, "ollama.url", "Address", {
           type: "url",
           optional: true,
-          placeholder: "http://ollama.local:11434",
+          placeholder: "http://192.168.1.10:11434",
+          help: "For example http://192.168.1.10:11434. Ollama uses port 11434 unless you changed it.",
         })}
         ${this.models
           ? selectField(this.draft, "ollama.model", "Model", choices, { optional: "None" })

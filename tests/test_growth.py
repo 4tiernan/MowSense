@@ -163,6 +163,20 @@ def test_growth_of_one_hour() -> None:
     assert state.updated_at == end
 
 
+def test_recent_growth_per_day() -> None:
+    """In perfect conditions it is the peak growth. It changes nothing."""
+    zone, state = _zone(), ZoneState(soil_water_mm=20)
+    hours = _hours(START, 30)
+    rate = growth.recent_growth_per_day(zone, state, hours, START, _night)
+    assert rate == pytest.approx(4.0)
+    zone.growth_scale = 0.5
+    rate = growth.recent_growth_per_day(zone, state, hours, START, _night)
+    assert rate == pytest.approx(2.0)
+    assert state.predicted_growth_mm == 0
+    later = START + 48 * HOUR
+    assert growth.recent_growth_per_day(zone, state, hours, later, _night) == 0
+
+
 def test_source_evapotranspiration_replaces_the_formula() -> None:
     state = ZoneState(updated_at=START, soil_water_mm=10)
     end = START + HOUR

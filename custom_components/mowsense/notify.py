@@ -128,7 +128,10 @@ _ERRORS: Final = {
     "image_unreadable": "The camera picture could not be read.",
     "invalid_answer": "The model gave no valid answer.",
     "low_light": "It is too dark.",
-    "not_configured": "No Ollama server and model are set up.",
+    "not_configured": (
+        "No Ollama server and model are set up. "
+        "Enter them in MowSense under Settings > Ollama."
+    ),
     "timeout": "The check took too long.",
 }
 # Title and body by event code. ``{subject}`` is the zone, or MowSense without one.

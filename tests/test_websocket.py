@@ -55,6 +55,7 @@ REQUESTS: dict[str, dict[str, Any]] = {
     "occupancy/delete": {"item_id": "kids"},
     "ollama/models": {"url": "http://ollama.local:11434"},
     "zone/action": {"zone_id": "front", "action": "skip_today"},
+    "evaluate": {},
     "session/resume": {},
     "switch/set": {"switch": "vacation_pause", "on": True},
     "alert/action": {"alert_id": "x", "action": "skip_today"},
@@ -542,6 +543,18 @@ async def test_zone_actions(home: Home, panel: Panel, freezer: Any) -> None:
     assert state.unassigned_runs == []
     assert zone.last_run.duration_min == 60
     await panel.fail("zone/action", **fields)
+
+
+async def test_evaluate(home: Home, panel: Panel, freezer: Any) -> None:
+    before = home.coordinator.snapshots["front"].evaluated_at
+    freezer.tick(60)
+    await panel.ask("evaluate")
+    snapshot = home.coordinator.snapshots["front"]
+    assert snapshot.evaluated_at - before >= timedelta(seconds=60)
+    await panel.ask("subscribe")
+    event = (await panel.receive())["event"]
+    status = event["overview"]["zones"]["front"]
+    assert status["evaluated_at"] == snapshot.evaluated_at.isoformat()
 
 
 async def test_starts(home: Home, panel: Panel) -> None:

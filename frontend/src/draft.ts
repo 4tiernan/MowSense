@@ -28,6 +28,19 @@ export function fromYaml(text: string): Action {
   return actions as Action;
 }
 
+/** An action that presses a button entity. */
+export function pressButton(entityId: string): Action {
+  const domain = entityId.split(".")[0];
+  return [{ action: `${domain}.press`, target: { entity_id: entityId } }];
+}
+
+/** The button that an action presses, or null if it does anything else. */
+export function buttonOf(action: Action): string | null {
+  const target = action[0]?.["target"] as { entity_id?: unknown } | undefined;
+  const id = target?.entity_id;
+  return typeof id === "string" && /^(input_)?button\./.test(id) && same(action, pressButton(id)) ? id : null;
+}
+
 /** What a server error says and which field it is about. */
 export interface FieldError {
   path: string;

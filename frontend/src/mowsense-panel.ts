@@ -46,6 +46,7 @@ export class MowSensePanel extends LitElement {
     overview: { state: true },
     current: { state: true },
     zoneId: { state: true },
+    section: { state: true },
     notice: { state: true },
     question: { state: true },
     problem: { state: true },
@@ -166,6 +167,8 @@ export class MowSensePanel extends LitElement {
   private running = true;
   private current: PageName = "overview";
   private zoneId = "";
+  /** The section that the page should go to. */
+  private section = "";
   private notice: { text: string; bad: boolean } | null = null;
   private question: (Question & { answer: (yes: boolean) => void }) | null = null;
   private problem = "";
@@ -270,8 +273,10 @@ export class MowSensePanel extends LitElement {
     return leave;
   }
 
-  private async open(name: PageName): Promise<void> {
-    if (name === this.current || !(await this.mayLeave())) return;
+  private async open(name: PageName, section = ""): Promise<void> {
+    if (name !== this.current && !(await this.mayLeave())) return;
+    this.section = section;
+    if (name === this.current) return;
     this.current = name;
     const path = `${this.route?.prefix ?? "/mowsense"}/${name}`;
     window.history.pushState(null, "", path);
@@ -307,8 +312,15 @@ export class MowSensePanel extends LitElement {
     if (this.problem && !data) return html`<p class="note bad" role="alert">${this.problem}</p>`;
     if (!hass || !data || !overview) return html`<p class="muted" role="status">Loading…</p>`;
     const zones = data.config.zones;
+    const panel = this;
+    // A zone that was just added is not in the settings until they arrive.
+    const waits = this.current === "zones" && this.zoneId && !zones.some((zone) => zone.id === this.zoneId);
     const app: App = {
-      hass,
+      get hass() {
+        return panel.connected ?? hass;
+      },
+      section: waits ? "" : this.section,
+      arrived: () => (this.section = ""),
       units: new Units(hass),
       data,
       overview,
@@ -317,7 +329,7 @@ export class MowSensePanel extends LitElement {
       call: (command, fields) => this.call(command, fields),
       notify: (text, bad) => this.notify(text, bad),
       ask: (question) => this.ask(question),
-      open: (name) => void this.open(name),
+      open: (name, section) => void this.open(name, section),
       selectZone: (id) => this.selectZone(id),
     };
     return page(this.current, app);

@@ -64,20 +64,19 @@ class PassagesPage extends ItemPage<Passage> {
   }
 
   protected fields(passage: Passage) {
-    const { hass } = this.app;
     return html`<section class="card">
         <h2>Passage</h2>
         <div class="grid">
           ${textField(this.draft, "name", "Name", { placeholder: "Side gate" })}
-          ${entityField(this.draft, "cover_entity_id", "Cover", hass, ["cover"])}
-          ${entityField(this.draft, "contact_entity_id", "Open contact", hass, ["binary_sensor"], {
+          ${entityField(this.draft, "cover_entity_id", "Cover", this.app, ["cover"])}
+          ${entityField(this.draft, "contact_entity_id", "Open contact", this.app, ["binary_sensor"], {
             optional: "None: use the state of the cover",
             help: "A sensor that tells whether the passage is really open.",
           })}
           ${passage.contact_entity_id
             ? toggleField(this.draft, "contact_inverted", "Invert the contact", "Turn this on if the sensor is “on” while the passage is closed.")
             : nothing}
-          ${entityField(this.draft, "mower_passed_entity_id", "Mower-passed sensor", hass, ["binary_sensor"], {
+          ${entityField(this.draft, "mower_passed_entity_id", "Mower-passed sensor", this.app, ["binary_sensor"], {
             optional: "None: close after a delay",
           })}
         </div>
