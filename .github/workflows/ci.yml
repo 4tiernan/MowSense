@@ -39,7 +39,14 @@ jobs:
           git diff --exit-code -- custom_components/mowsense/frontend
       - run: npm --prefix frontend test
       - name: Panel in Chrome
-        run: npm --prefix frontend run test:browser
+        # Show what failed on the summary page, not only in the log.
+        run: |
+          npm --prefix frontend run test:browser > browser.log 2>&1 && code=0 || code=$?
+          cat browser.log
+          if [ "$code" != 0 ]; then
+            grep -aE "✖|not ok|Error|error:|Never happened" browser.log | head -8 | sed 's/^/::error::/'
+          fi
+          exit "$code"
 
   hassfest:
     runs-on: ubuntu-latest
