@@ -41,7 +41,7 @@ hybrid vision detectors or mower-specific options) can be added cleanly later.
   external HTTP detectors (e.g., YOLO/anomaly sidecar) in a hybrid pipeline.
 
 ## Documentation
-- MkDocs Material docs in `/docs` deployed to GitHub Pages via GitHub Actions.
+- Zensical docs (configured in `mkdocs.yml`) in `/docs` deployed to GitHub Pages via GitHub Actions.
 - Clearly note that the project was vibe-coded with Claude Code and that AI
   obstacle detection is a convenience layer, not a safety-rated stop.
 
@@ -50,6 +50,6 @@ Run from the repo root in Git Bash on Windows. On Linux, run `bash scripts/check
 directly. Setup details are in `docs/PLAN.md` (Development environment).
 - Tests (`pytest`): `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash scripts/check.sh test`
 - Lint (`ruff check .`): `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash scripts/check.sh lint`
-- Docs (`mkdocs build --strict`): `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash scripts/check.sh docs`
+- Docs (`zensical build --strict`): `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash scripts/check.sh docs`
 - Frontend: `npm --prefix frontend ci`, then `npm --prefix frontend run typecheck` and
   `npm --prefix frontend run build`. Commit the rebuilt bundle.

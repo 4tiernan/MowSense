@@ -38,6 +38,9 @@ limited() { timeout -k 10 "${CHECK_TIMEOUT_S:-900}" "$@" </dev/null; }
 run() { limited "$UV" run --locked --no-progress "$@"; }
 run_tests() { run pytest -p no:cacheprovider -n "${PYTEST_WORKERS:-8}" "$@"; }
 
+# Not the zensical command itself: its start script fails if the repo path has a space.
+build_docs() { run python -m zensical build --strict "$@"; }
+
 command="${1:-all}"
 shift || true
 ensure_uv
@@ -47,11 +50,11 @@ case "$command" in
   lock) limited "$UV" lock --no-progress "$@" ;;
   test) run_tests "$@" ;;
   lint) run ruff check . "$@" ;;
-  docs) run mkdocs build --strict "$@" ;;
+  docs) build_docs "$@" ;;
   all)
     run ruff check .
     run_tests
-    run mkdocs build --strict
+    build_docs
     ;;
   *)
     echo "Usage: check.sh {setup|lock|test|lint|docs|all} [args]" >&2

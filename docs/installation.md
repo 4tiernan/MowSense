@@ -16,6 +16,12 @@ Optional:
 
 ## Install with HACS
 
+You need [HACS](https://hacs.xyz/docs/use/) for this. The button opens MowSense in HACS, where you can download it. Then restart Home Assistant.
+
+[![Open your Home Assistant and add this repository to HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=4tiernan&repository=MowSense&category=integration)
+
+If the button does not work:
+
 1. In HACS, open the menu in the top right corner and choose **Custom repositories**.
 2. Add `https://github.com/4tiernan/MowSense` with the type **Integration**.
 3. Find MowSense in HACS and download it.
@@ -25,7 +31,9 @@ To install by hand instead, copy the folder `custom_components/mowsense` from th
 
 ## Add the integration
 
-Go to **Settings > Devices & services > Add integration** and choose **MowSense**. It asks for:
+[![Open your Home Assistant and set up MowSense.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mowsense)
+
+Press the button, or go to **Settings > Devices & services > Add integration** and choose **MowSense**. It asks for:
 
 | Setting | Meaning |
 |---|---|

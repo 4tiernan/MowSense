@@ -16,7 +16,7 @@ htmlcov/
 node_modules/
 *.tsbuildinfo
 
-# MkDocs
+# Documentation site
 /site/
 
 # Editors and OS

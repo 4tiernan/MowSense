@@ -1,5 +1,7 @@
 # MowSense
 
+[![Open your Home Assistant and add this repository to HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=4tiernan&repository=MowSense&category=integration)
+
 MowSense is a Home Assistant custom integration that decides when your robot mower should mow. For each lawn zone it estimates grass growth and wetness from the weather, mows when the zone is due, and shows why it is not mowing. It can also open gates on the mower's route, keep the mower away while people are on the lawn, and ask a local AI model whether something is lying on the grass.
 
 > [!WARNING]
@@ -27,10 +29,18 @@ MowSense is a Home Assistant custom integration that decides when your robot mow
 
 ## Installation
 
-1. In HACS, open the menu in the top right corner and choose **Custom repositories**.
-2. Add `https://github.com/4tiernan/MowSense` with the type **Integration**.
-3. Find MowSense in HACS, download it and restart Home Assistant.
-4. Go to **Settings > Devices & services > Add integration** and choose **MowSense**.
+You need [HACS](https://hacs.xyz/docs/use/) for this.
+
+1. Press this button to open MowSense in HACS, and download it:
+
+   [![Open your Home Assistant and add this repository to HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=4tiernan&repository=MowSense&category=integration)
+
+2. Restart Home Assistant.
+3. Press this button to set up MowSense:
+
+   [![Open your Home Assistant and set up MowSense.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mowsense)
+
+If the buttons do not work, add `https://github.com/4tiernan/MowSense` in HACS under **Custom repositories** with the type **Integration**. After the download and restart, go to **Settings > Devices & services > Add integration** and choose **MowSense**.
 
 Then follow the [first setup](https://4tiernan.github.io/MowSense/first-setup/), which also explains how to leave dry run safely.
 

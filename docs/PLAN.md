@@ -26,7 +26,7 @@ Probed on 2027-01-01:
 
 | Item | Finding |
 |---|---|
-| Windows host | Python 3.13.6, uv 0.14.0, Node 22.13.1 and npm. No docker, `gh`, global ruff or mkdocs |
+| Windows host | Python 3.13.6, uv 0.14.0, Node 22.13.1 and npm. No docker, `gh`, global ruff or zensical |
 | WSL2 `Ubuntu` | Ubuntu 24.04, x86_64, network access, git, curl, rsync, Python 3.12.3 |
 | Missing in WSL | uv, Python 3.14, `ensurepip` (so `python3 -m venv` fails), Node, gcc, ffmpeg. `sudo` needs a password, so `apt` is not available to agents |
 | `npm` in WSL | Resolves to the Windows copy under `/mnt/c`. Do not use it |
@@ -51,7 +51,7 @@ Correct these commands here and in `CLAUDE.md` if they change.
 |---|---|
 | Tests | `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash scripts/check.sh test [pytest args]` |
 | Lint | `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash scripts/check.sh lint` (runs `ruff check .`) |
-| Docs | `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash scripts/check.sh docs` (runs `mkdocs build --strict`) |
+| Docs | `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash scripts/check.sh docs` (runs `zensical build --strict`) |
 | Frontend | `export npm_config_cache="$PWD/.tools/npm-cache"`, `npm --prefix frontend ci`, then `npm --prefix frontend run typecheck` and `npm --prefix frontend run build` |
 | Panel | After a build: `npm --prefix frontend test`, and `timeout -k 5 170 npm --prefix frontend run test:browser` (about 30 s). The second needs Chrome or Edge, uses `CHROME_PATH` if it is set, and never downloads one. `SCREENSHOTS=<folder>` keeps pictures of every page |
 | Bundle is current | `git diff --exit-code -- custom_components/mowsense/frontend` after a build |
@@ -129,7 +129,7 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 - [x] `__init__.py`: one-time import from `entry.data`, repair issue when the config is missing, unload, and removal that keeps dataset images.
 - [x] `strings.json` and `translations/en.json`, including all §8 blocker names.
 - [x] `frontend/`: `package.json`, lockfile, strict TypeScript, bundler and a minimal `mowsense-panel` element, built to a committed bundle in `custom_components/mowsense/frontend/`.
-- [x] `mkdocs.yml` (Material, task lists enabled) and a short `docs/index.md`, with this plan and the spec building under `--strict`.
+- [x] `mkdocs.yml` (built with Zensical since 2027-01-01, in place of Material for MkDocs; task lists enabled) and a short `docs/index.md`, with this plan and the spec building under `--strict`.
 - [x] `.github/workflows/`: tests, ruff, docs build, frontend type check and build with bundle comparison, hassfest and HACS validation; Pages deployment from `main`. Written but not yet run on GitHub (see the manual check below).
 
 ### Checks
@@ -328,7 +328,7 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 
 ### Checks
 
-- [x] `mkdocs build --strict` passes.
+- [x] `zensical build --strict` passes.
 - [x] Documented entity, service and blocker names match the code (`tests/test_docs.py`, which also compares the grass types, the versions and both notices).
 - [x] No tokens, IP addresses or real snapshots in the repo or its history.
 - [x] Common checks pass from a clean checkout.

@@ -15,7 +15,7 @@ test = [
   "PyTurboJPEG==1.8.3",
 ]
 lint = ["ruff>=0.14"]
-docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9.6,<10"]
+docs = ["zensical>=0.1.8,<0.2"]
 
 [tool.uv]
 package = false

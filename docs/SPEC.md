@@ -657,7 +657,7 @@ Every WebSocket and HTTP endpoint that runs Test Vision Now, or that changes sna
 
 ### Tooling
 
-`pytest`, `ruff check .`, `mkdocs build --strict`, and a frontend type check and build. GitHub Actions runs these plus hassfest and HACS validation, and deploys MkDocs Material to GitHub Pages. Python dependencies are Pillow (shipped with HA) and HA's own HTTP client.
+`pytest`, `ruff check .`, `zensical build --strict`, and a frontend type check and build. GitHub Actions runs these plus hassfest and HACS validation, and deploys the Zensical docs to GitHub Pages. Python dependencies are Pillow (shipped with HA) and HA's own HTTP client.
 
 Docs state clearly that the project was vibe-coded with Claude Code, and repeat the AI safety note above.
 
