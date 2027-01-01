@@ -43,6 +43,7 @@ nav:
       - Occupancy: occupancy.md
       - Obstacle checks: vision.md
       - Notifications: notifications.md
+      - Test checklist: test-checklist.md
   - Reference:
       - Entities and services: entities.md
       - Why is it not mowing?: troubleshooting.md

@@ -60,6 +60,17 @@ def test_notices(name: str) -> None:
     assert "has not been tested on a real mower" in text
 
 
+@pytest.mark.parametrize("name", ["README.md", "CHANGELOG.md"])
+def test_links_to_the_site(name: str) -> None:
+    """Every link to the published documentation has a page."""
+    site = "https://4tiernan.github.io/MowSense/"
+    assert json.loads(MANIFEST.read_text(encoding="utf-8"))["documentation"] == site
+    pages = re.findall(re.escape(site) + r"([\w-]+)/", _read(name))
+    assert pages
+    for page in pages:
+        assert (ROOT / "docs" / f"{page}.md").is_file(), page
+
+
 def test_versions_match() -> None:
     version = json.loads(MANIFEST.read_text(encoding="utf-8"))["version"]
     assert json.loads(_read("frontend/package.json"))["version"] == version

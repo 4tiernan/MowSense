@@ -142,7 +142,7 @@ Paths are relative to `custom_components/mowsense/` and follow the §2 tree, plu
 - [x] Removal deletes stores, history and references, and keeps dataset images.
 - [x] Verify while building: minimum HA version fixed from the APIs used.
 - [x] Common checks pass.
-- [ ] **(manual)** All GitHub Actions jobs pass once the owner pushes. hassfest 2026.10.4 was run by hand on the finished code (step 7) and passed. HACS validation is expected to fail until the owner adds a brand icon as `custom_components/mowsense/brand/icon.png`, and a GitHub description and topics. Pages must be set to deploy from GitHub Actions.
+- [ ] **(manual)** All GitHub Actions jobs pass once the owner pushes. hassfest 2026.10.4 was run by hand on the finished code (step 7) and passed. HACS validation is expected to fail until the owner adds GitHub topics. Pages must be set to deploy from GitHub Actions.
 
 **Deferred:** registering the sidebar panel (step 6), entities (step 4), image processing (step 5).
 
@@ -379,7 +379,7 @@ Small gaps in the spec, settled here so that each step makes the same choice:
 - **Custom actions** may take longer than 10 s and then continue in the background. Start, resume and go-to actions that are still running are stopped when a drain begins, `dry_run` turns on or a start fails.
 - **Devices.** MowSense is one device and each zone another, named after the zone. Renaming a zone renames its device but keeps its entity IDs; deleting it removes its entities.
 - **Entity IDs** use the names of §14 in every language, such as `sensor.front_lawn_predicted_growth_mm`.
-- **Services** take the zone as `device_id`, one zone per call. `force_mow` has a `bypass` field, `weather` (default) or `all`. Every signed-in user may call the services, except `test_vision`.
+- **Services** take the zone as `device_id`, one zone per call. `force_mow` has a `bypass` field, `weather` (default) or `all`. Every signed-in user may call the services, except `test_vision`; the owner confirmed this on 2027-01-01.
 - **Rejected starts.** A mow button or service that is refused raises an error that lists the reasons. Warnings, such as the don't-mow countdown with Bypass All Checks, are only in the decision log until the panel shows them.
 - **Status** is `ready` when nothing blocks. Its attribute `obstacle_check_enabled` tells whether the zone has a camera and a polygon (§12).
 - **Growth sensor** shows the real growth, also during a dry run. After a simulated mow, the attribute `simulated_growth_mm` has the value that the schedule uses.

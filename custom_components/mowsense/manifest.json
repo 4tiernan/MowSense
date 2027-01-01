@@ -5,7 +5,7 @@
   "codeowners": ["@4tiernan"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
-  "documentation": "https://github.com/4tiernan/MowSense",
+  "documentation": "https://4tiernan.github.io/MowSense/",
   "integration_type": "service",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/4tiernan/MowSense/issues",
